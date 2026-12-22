@@ -2454,6 +2454,8 @@ func lineTOMLFast(l *Language, p *prepared, dst []Span, src string, st scanState
 // lineShellFast scans POSIX/Bash/Fish shell lines directly using packed uint64
 // keyword lookup, single-pass string scanning, and a direct-write buffer.
 func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanState, dels *[]string, hds **heredocSet) ([]Span, scanState) {
+	var original *heredocSet
+	var mutated bool
 	if st != 0 {
 		return l.scanLine(dst, src, st, dels, hds, emitAll)
 	}
@@ -2541,7 +2543,7 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 				j++
 			}
 			if uint(j) >= uint(n) {
-				return l.scanLine(base, src, 0, dels, hds, emitAll)
+				goto shellFallback
 			}
 			end = j + 1
 			cls = String
@@ -2551,7 +2553,7 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 				j++
 			}
 			if uint(j) >= uint(n) || src[j] != '"' {
-				return l.scanLine(base, src, 0, dels, hds, emitAll)
+				goto shellFallback
 			}
 			end = j + 1
 			cls = String
@@ -2559,7 +2561,7 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 			if uint(i+1) < uint(n) {
 				nc := src[i+1]
 				if nc == '{' || nc == '\'' || nc == '(' {
-					return l.scanLine(base, src, 0, dels, hds, emitAll)
+					goto shellFallback
 				}
 				if end = scanVar(src, i, false); end > 0 {
 					cls = Constant
@@ -2571,6 +2573,13 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 		case '<':
 			if uint(i+1) < uint(n) && src[i+1] == '<' && p.hd == hdShell {
 				if word, fl, opEnd, strStart, strEnd, ok := parseHeredoc(hdShell, src, i); ok && hds != nil {
+					if !mutated {
+						original = *hds
+						if original != nil && (original.n != 0 || original.used != 0 || original.overflow) {
+							return l.scanLine(base, src, 0, dels, hds, emitAll)
+						}
+						mutated = true
+					}
 					if *hds == nil {
 						*hds = new(heredocSet)
 					}
@@ -2594,7 +2603,7 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 			if uint(i+1) < uint(n) && src[i+1] != '\r' && src[i+1] != '\n' {
 				next := src[i+1]
 				if next >= 128 {
-					return l.scanLine(base, src, 0, dels, hds, emitAll)
+					goto shellFallback
 				}
 				if next == '\'' || next == '"' || next == '\\' || next == '$' || next == '`' || next == ' ' {
 					end = i + 2
@@ -2736,6 +2745,17 @@ func lineShellFast(l *Language, p *prepared, dst []Span, src string, st scanStat
 		i = end
 	}
 	return out[:pos], retSt
+
+shellFallback:
+	if mutated {
+		if original == nil {
+			*hds = nil
+		} else {
+			*original = heredocSet{}
+			*hds = original
+		}
+	}
+	return l.scanLine(base, src, 0, dels, hds, emitAll)
 }
 
 // lineMarkdownFast scans non-fenced Markdown lines without entering the embed
