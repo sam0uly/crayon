@@ -934,6 +934,11 @@ func (l *Language) lineJSPrepared(p *prepared, dst []Span, src string, start int
 			} else {
 				if end < n && src[end] == c && (c == '<' || c == '>' || c == ':') {
 					end++
+					if isShell && c == '<' {
+						for end < n && src[end] == '<' {
+							end++
+						}
+					}
 				}
 				for end < n {
 					nb := src[end]
