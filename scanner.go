@@ -138,11 +138,17 @@ func (s *Scanner) ScanLine(dst []Span, line string) []Span {
 					}
 				}
 				s.st &^= stateOpenMask
+				if s.st&^stateExpr != 0 || len(s.dels) > 31 || s.in.overflow || (s.hd != nil && s.hd.overflow) {
+					s.updateDegraded(&s.degraded, s.st, &s.in, s.hd)
+				}
 				return dst
 			}
 			if f0.lang != nil && f0.lang.fastScan != fsNone && f0.lang.embed == embNone && (f0.hd == nil || f0.hd.n == 0) {
 				if f0.lang.fastScan == fsCode {
 					dst, f0.state = lineCodeFast(f0.lang, f0.lang.prepared(), dst, line, f0.state, &s.dels)
+					if f0.state&^stateExpr != 0 || len(s.dels) > 31 || s.in.overflow {
+						s.updateDegraded(&s.degraded, s.st, &s.in, s.hd)
+					}
 					return dst
 				}
 			} else if f0.lang == nil {
@@ -175,7 +181,7 @@ func (s *Scanner) ScanLine(dst []Span, line string) []Span {
 				}
 			}
 			fs := s.fs
-			if fs == fsMarkdown {
+			if fs == fsMarkdown && s.st == 0 {
 				first := 0
 				for first < len(line) && (line[first] == ' ' || line[first] == '\t') {
 					first++
@@ -210,6 +216,9 @@ func (s *Scanner) ScanLine(dst []Span, line string) []Span {
 						}
 						s.in.push(0, embedFrame{lang: fenceTag(tag), fc: ch, fn: uint16(min(run, 0xffff))})
 						s.st &^= stateOpenMask
+						if len(s.dels) > 31 || s.in.overflow || (s.hd != nil && s.hd.overflow) {
+							s.degraded = true
+						}
 						return dst
 					}
 				}
