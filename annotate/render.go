@@ -260,7 +260,7 @@ func sanitizeANSIURL(raw string) string {
 	}
 	var b strings.Builder
 	for _, r := range raw {
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
 			continue
 		}
 		b.WriteRune(r)
