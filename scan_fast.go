@@ -446,8 +446,15 @@ func lineCodeFast(l *Language, p *prepared, dst []Span, src string, st scanState
 					st = 0
 				} else if st.triple() && rule.Quote == '"' && rule.Interp == interpNone && strIndexByte(src, '\\') < 0 && (lits&litPrintf == 0 || strIndexByte(src, '%') < 0) {
 					if k := strIndex(src, `"""`); k >= 0 {
-						dst = pushSpan(dst, 0, k+3, String)
-						i = k + 3
+						end := k + 3
+						for end < n && src[end] == '"' {
+							end++
+						}
+						if end-k > 5 {
+							end = k + 3
+						}
+						dst = pushSpan(dst, 0, end, String)
+						i = end
 						st = 0
 					} else {
 						if n > 0 {
@@ -1112,7 +1119,14 @@ func lineCodeFast(l *Language, p *prepared, dst []Span, src string, st scanState
 				}
 				if hf&pfRawPython != 0 && strIndexByte(src[i+3:], '\\') < 0 && (lits&litPrintf == 0 || strIndexByte(src[i+3:], '%') < 0) {
 					if k := strIndex(src[i+3:], `"""`); k >= 0 {
-						end = i + 3 + k + 3
+						j := i + 3 + k
+						end = j + 3
+						for end < n && src[end] == '"' {
+							end++
+						}
+						if end-j > 5 {
+							end = j + 3
+						}
 						cls = String
 						goto emit
 					}
