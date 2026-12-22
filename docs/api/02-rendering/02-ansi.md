@@ -37,7 +37,7 @@ The first call emits ANSI256-colored output with a `1 ` gutter; `NoColor` emits 
 | `Profile` | `Profile` | `TrueColor` (`0`) | Terminal color capability. |
 | `LineNumbers` | `bool` | `false` | Prefix each line with a gutter line number. |
 | `StartLine` | `int` | `1` | First 1-based line; non-positive becomes `1`. |
-| `Background` | `bool` | `false` | Paint the theme base background behind each line when `Theme.Background().Set`. |
+| `Background` | `bool` | `false` | Emit the theme background when set and the theme foreground when set for each line. |
 
 `Profile` and `Options` are plain values; quantization for `ANSI256` and `ANSI16` happens once in `New`. A `Formatter` precomputes SGR strings per class for the chosen profile, plus gutter and background sequences, when constructed.
 
@@ -67,7 +67,7 @@ Full-document formatting splits on `\n`, strips a trailing `\r` before scanning 
 
 Line numbers are computed across the whole source before writing. The right-aligned gutter width spans from `StartLine` through the last line number, and the gutter style uses the theme `Comment` foreground plus `Faint`, padded to digit width plus one space; `StartLine` increments per rendered line. `FormatLine` and `FormatTokens` never add line numbers, so viewport callers can prepend their own gutter, and `NoColor` keeps plain unstyled numbers when `LineNumbers` is enabled.
 
-When `Background` is enabled and the theme background is set, each line is wrapped in the background SGR unless the profile is `NoColor`. Styled spans append `\x1b[0m` after their text and re-apply the background so color does not leak, and each line ends with a reset. A nil `lang` leaves text unchanged without ANSI escaping, but line numbers, background, and newline normalization still apply.
+When `Background` is enabled, each line emits the theme foreground when set and the theme background when set, in that order, unless the profile is `NoColor`; if neither is set, no base SGR is emitted. Styled spans append `\x1b[0m` after their text and re-apply the enabled base colors so color does not leak, and each line with a base SGR ends with a reset. A nil `lang` leaves text unchanged without ANSI escaping, but line numbers, background, and newline normalization still apply.
 
 ## SGR construction and limits
 

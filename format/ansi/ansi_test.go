@@ -11,6 +11,56 @@ import (
 	"samouly.fun/crayon/theme"
 )
 
+func TestBackgroundForeground(t *testing.T) {
+	spec := theme.Spec{
+		Background: theme.RGB(10, 20, 30),
+		Foreground: theme.RGB(240, 241, 242),
+		Styles: [crayon.ClassCount]theme.Style{
+			crayon.Keyword: {Foreground: theme.RGB(200, 100, 50)},
+		},
+	}
+	backgroundOnly := spec
+	backgroundOnly.Foreground = theme.Color{}
+	const keyword = "\x1b[38;2;200;100;50m"
+	const both = "\x1b[38;2;240;241;242;48;2;10;20;30m"
+	const background = "\x1b[48;2;10;20;30m"
+	tests := []struct {
+		name                string
+		th                  *theme.Theme
+		background          bool
+		want                string
+		backgroundFalseWant string
+	}{
+		{
+			name:       "foreground and background",
+			th:         theme.New(spec),
+			background: true,
+			want:       both + keyword + "return\x1b[0m" + both + " x\x1b[0m\n" + both + "y\x1b[0m",
+		},
+		{
+			name:                "compatibility controls",
+			th:                  theme.New(backgroundOnly),
+			background:          true,
+			want:                background + keyword + "return\x1b[0m" + background + " x\x1b[0m\n" + background + "y\x1b[0m",
+			backgroundFalseWant: keyword + "return\x1b[0m x\ny",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ansi.New(ansi.Options{Theme: tc.th, Background: tc.background}).FormatString(crayon.Lookup("go"), "return x\ny")
+			if got != tc.want {
+				t.Errorf("output = %q, want %q", got, tc.want)
+			}
+			if tc.backgroundFalseWant != "" {
+				got = ansi.New(ansi.Options{Theme: theme.New(spec), Background: false}).FormatString(crayon.Lookup("go"), "return x\ny")
+				if got != tc.backgroundFalseWant {
+					t.Errorf("Background false output = %q, want %q", got, tc.backgroundFalseWant)
+				}
+			}
+		})
+	}
+}
+
 func TestFormatProfilesAndNoColor(t *testing.T) {
 	lang := crayon.Lookup("go")
 	src := "package main\nvar ok = true\n"
@@ -50,8 +100,8 @@ func TestLineNumbersBackgroundAndMultiline(t *testing.T) {
 	if !strings.Contains(out, " 9 ") || !strings.Contains(out, "10 ") || !strings.Contains(out, "11 ") {
 		t.Fatalf("missing aligned line numbers starting at 9: %q", out)
 	}
-	if !strings.Contains(out, "\x1b[48;2;46;52;64m") {
-		t.Fatalf("missing background SGR: %q", out)
+	if !strings.Contains(out, "\x1b[38;2;216;222;233;48;2;46;52;64m") {
+		t.Fatalf("missing combined foreground/background SGR: %q", out)
 	}
 	if strings.HasSuffix(out, "\n") {
 		t.Fatalf("unexpected trailing newline appended: %q", out)

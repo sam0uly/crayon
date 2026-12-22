@@ -75,11 +75,10 @@ func New(opts Options) *Formatter {
 	var buf [1536]byte
 	out := buf[:0]
 	var bgStart, bgEnd, lineStart, lineEnd, closeStart, closeEnd int
-	if opts.Background && th.Background().Set {
+	if opts.Background {
 		bgStart = len(out)
-		out = append(out, "\x1b["...)
-		out = appendColorSGR(out, th.Background(), true, opts.Profile)
-		out = append(out, 'm')
+		base := theme.Style{Foreground: th.Foreground(), Background: th.Background()}
+		out = appendSGR(out, base, opts.Profile)
 		bgEnd = len(out)
 	}
 	if opts.LineNumbers {

@@ -75,7 +75,7 @@ func ExampleFormatter_background() {
 	})
 	fmt.Printf("%q\n", f.FormatString(crayon.Lookup("go"), "return"))
 	// Output:
-	// "\x1b[48;2;40;42;54m\x1b[38;2;255;121;198mreturn\x1b[0m\x1b[48;2;40;42;54m\x1b[0m"
+	// "\x1b[38;2;248;248;242;48;2;40;42;54m\x1b[38;2;255;121;198mreturn\x1b[0m\x1b[38;2;248;248;242;48;2;40;42;54m\x1b[0m"
 }
 
 func ExampleFormatter_FormatLine() {
