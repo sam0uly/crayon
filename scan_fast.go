@@ -1286,12 +1286,14 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 	n := len(src)
 	jsx := l.hasFlag(lfJSX)
 	i := 0
+	origBase := dst[:]
+	origSt := st
 	if st != 0 && st != stateExpr {
 		if st.inBlock() && st&stateJSXMask == 0 {
 			cls := Comment
 			if st.doc() {
 				if p.docTag != Plain && strIndexByte(src, '@') >= 0 {
-					return l.lineJSPrepared(p, dst, src, 0, st, dels, nil, 0, emitAll)
+					return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 				}
 				cls = Doc
 			}
@@ -1313,7 +1315,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 					i = k + 1
 					st = 0
 				} else {
-					return l.lineJSPrepared(p, dst, src, 0, st, dels, nil, 0, emitAll)
+					return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 				}
 			} else if strIndexByte(src, '\\') < 0 && !strContains(src, "${") {
 				if n > 0 {
@@ -1321,10 +1323,10 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 				}
 				return dst, st
 			} else {
-				return l.lineJSPrepared(p, dst, src, 0, st, dels, nil, 0, emitAll)
+				return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 			}
 		} else {
-			return l.lineJSPrepared(p, dst, src, 0, st, dels, nil, 0, emitAll)
+			return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 		}
 	}
 
@@ -1347,8 +1349,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 	}
 
 	out := dst[:cap(dst)]
-	base := dst[:]
-	pos := len(base)
+	pos := len(dst)
 
 	disp := &p.dispatch
 	ftab := p.fastTab
@@ -1595,7 +1596,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 			maybeTypeDecl = false
 			hasToken = true
 			if c == '?' && (i+1 >= n || (src[i+1] != '?' && src[i+1] != '.' && src[i+1] != ']' && src[i+1] != ',')) {
-				return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+				return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 			}
 			end = i + 1
 			switch c {
@@ -1663,7 +1664,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 					continue
 				}
 			}
-			return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+			return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 
 		case dispOther:
 			maybeTypeDecl = false
@@ -1690,7 +1691,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 				}
 				if i >= 0 && i <= n-2 && src[i+1] == '*' {
 					if isDocBlock(src[i:], "/*", "*/") {
-						return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+						return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 					}
 					if k := strIndex(src[i+2:], "*/"); k >= 0 {
 						end = i + 2 + k + 2
@@ -1757,7 +1758,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 						continue
 					}
 				}
-				return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+				return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 			}
 			if c == '`' {
 				hasToken = true
@@ -1772,7 +1773,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 					i = end2
 					continue
 				}
-				return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+				return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 			}
 			if jsx && (c == '{' || c == '}') {
 				hasToken = true
@@ -1803,7 +1804,7 @@ func lineJSFast(l *Language, p *prepared, dst []Span, src string, st scanState, 
 				cls = Operator
 				goto emit
 			}
-			return l.lineJSPrepared(p, base, src, 0, st, dels, nil, 0, emitAll)
+			return l.lineJSPrepared(p, origBase, src, 0, origSt, dels, nil, 0, emitAll)
 		}
 	emit:
 		if uint(pos) < uint(len(out)) {
