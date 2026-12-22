@@ -72,7 +72,7 @@ Per-language extension and filename specifications back `Language.Extensions()` 
 
 ## Fast paths and SWAR
 
-Portable SWAR helpers perform 8-byte word-at-a-time scans with safe slicing, scalar shifts, and ORs, without `unsafe` or `encoding/binary`. `skipSpacesLong` accelerates runs of ASCII spaces only, ending at a tab or other non-space while its scalar tail handles fewer than 8 bytes; `skipMDPlainLong` advances through Markdown prose bytes that cannot start inline constructs; and `scanStringStopLong` scans to a quote or selected stop set using the zero-byte test `(x - 0x0101010101010101) &^ x & 0x8080808080808080` with `bits.TrailingZeros64`.
+Portable SWAR helpers perform 8-byte word-at-a-time scans with safe slicing, scalar shifts, and ORs, without `unsafe` or `encoding/binary`. `skipSpacesLong` accelerates ASCII space runs, with the scalar remainder handling mixed spaces and tabs; `skipMDPlainLong` advances through Markdown prose bytes that cannot start inline constructs; and `scanStringStopLong` scans to a quote or selected stop set using the zero-byte test `(x - 0x0101010101010101) &^ x & 0x8080808080808080` with `bits.TrailingZeros64`.
 
 | Fast scanner | Runs for | Notes |
 | --- | --- | --- |

@@ -59,7 +59,8 @@ func skipSpacesLong(src string) int {
 			i += 8
 			continue
 		}
-		return i + bits.TrailingZeros64(diff)>>3
+		i += bits.TrailingZeros64(diff) >> 3
+		break
 	}
 	for uint(i) < uint(n) && (src[i] == ' ' || src[i] == '\t') {
 		i++
