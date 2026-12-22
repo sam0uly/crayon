@@ -433,7 +433,7 @@ func lineCodeFast(l *Language, p *prepared, dst []Span, src string, st scanState
 				}
 				return dst, st
 			}
-		} else if st.inString() && !st.raw() && !st.isInterp() && !st.doc() {
+		} else if st.inString() && !st.raw() && !st.isInterp() && !st.inInterp() && !st.doc() {
 			rules := l.stringRules()
 			if idx := st.rule() - 1; idx >= 0 && idx < len(rules) {
 				rule := &rules[idx]
@@ -444,7 +444,7 @@ func lineCodeFast(l *Language, p *prepared, dst []Span, src string, st scanState
 						return dst, st
 					}
 					st = 0
-				} else if st.triple() && rule.Quote == '"' && strIndexByte(src, '\\') < 0 && (lits&litPrintf == 0 || strIndexByte(src, '%') < 0) {
+				} else if st.triple() && rule.Quote == '"' && rule.Interp == interpNone && strIndexByte(src, '\\') < 0 && (lits&litPrintf == 0 || strIndexByte(src, '%') < 0) {
 					if k := strIndex(src, `"""`); k >= 0 {
 						dst = pushSpan(dst, 0, k+3, String)
 						i = k + 3
