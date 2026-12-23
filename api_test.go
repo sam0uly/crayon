@@ -217,6 +217,57 @@ func TestTokenizeLoneTrailingCR(t *testing.T) {
 	}
 }
 
+func TestIndexDocumentLoneTrailingCR(t *testing.T) {
+	lang := crayon.Lookup("go")
+	tests := []struct {
+		name string
+		src  string
+		want [][]crayon.Span
+	}{
+		{
+			name: "lone trailing CR",
+			src:  "// hi\r",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 6, Class: crayon.Comment}},
+			},
+		},
+		{
+			name: "mixed endings",
+			src:  "// a\r\n// b\r",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 4, Class: crayon.Comment}},
+				{{Start: 0, End: 5, Class: crayon.Comment}},
+			},
+		},
+		{
+			name: "CRLF empty-final control",
+			src:  "// a\r\n\r\n",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 4, Class: crayon.Comment}},
+				nil,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			index := crayon.IndexDocument(lang, tt.src)
+			for line, want := range tt.want {
+				toks := index.Line(line + 1)
+				var got []crayon.Span
+				for _, tok := range toks {
+					got = append(got, tok.Span())
+				}
+				if !slices.Equal(got, want) || (toks == nil) != (want == nil) {
+					t.Errorf("IndexDocument.Line(%d) tokens = %v, spans = %v, want %v", line+1, toks, got, want)
+				}
+			}
+			if toks := index.Line(len(tt.want) + 1); toks != nil {
+				t.Errorf("IndexDocument.Line(%d) = %v, want nil", len(tt.want)+1, toks)
+			}
+		})
+	}
+}
+
 func TestScannerAPI(t *testing.T) {
 	if crayon.NewScanner(nil) != nil {
 		t.Fatal("NewScanner(nil) returned non-nil")

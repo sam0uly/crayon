@@ -240,13 +240,16 @@ func IndexDocument(lang *Language, src string) *Index {
 	if src == "" {
 		return NewIndexBuilder(lang).Build()
 	}
-	trimmed := strings.TrimSuffix(src, "\n")
+	trimmed, hasTrailingNL := strings.CutSuffix(src, "\n")
 	b := NewIndexBuilderCap(lang, strings.Count(trimmed, "\n")+1)
 	line := 1
 	for {
 		nl := strIndexByte(trimmed, '\n')
 		if nl < 0 {
-			b.Add(strings.TrimSuffix(trimmed, "\r"), line)
+			if hasTrailingNL {
+				trimmed = strings.TrimSuffix(trimmed, "\r")
+			}
+			b.Add(trimmed, line)
 			break
 		}
 		b.Add(strings.TrimSuffix(trimmed[:nl], "\r"), line)
