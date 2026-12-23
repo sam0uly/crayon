@@ -181,7 +181,12 @@ func emitSpans(store *slab.Store[Token], src string, buf []Span) uint64 {
 	if len(buf) > 0 && buf[len(buf)-1].End-buf[0].Start > slab.TokenMaxLen {
 		need = 0
 		for _, s := range buf {
-			start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+			start, end := int(s.Start), int(s.End)
+			if start >= 0 && start < slab.TokenMax && end > start && end < slab.TokenMax && end-start <= slab.MinChunk {
+				need++
+				continue
+			}
+			start, end, ok := slab.ClipSpan(src, start, end)
 			if !ok {
 				continue
 			}
@@ -196,7 +201,18 @@ func emitSpans(store *slab.Store[Token], src string, buf []Span) uint64 {
 	_ = dst[need-1]
 	cnt := 0
 	for _, s := range buf {
-		start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+		start, end := int(s.Start), int(s.End)
+		if start >= 0 && start < slab.TokenMax && end > start && end < slab.TokenMax && end-start <= slab.MinChunk {
+			dst[cnt] = Token(uint32(start)<<(slab.TokenLenBits+slab.TokenClassBits) |
+				uint32(end-start-1)<<slab.TokenClassBits |
+				uint32(s.Class)&slab.TokenClassMask)
+			cnt++
+			if cnt == need {
+				break
+			}
+			continue
+		}
+		start, end, ok := slab.ClipSpan(src, start, end)
 		if !ok {
 			continue
 		}

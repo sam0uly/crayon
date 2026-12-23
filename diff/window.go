@@ -137,7 +137,12 @@ func packSpansTokens(src string, spans []crayon.Span) []crayon.Token {
 	if spans[len(spans)-1].End-spans[0].Start > slab.TokenMaxLen {
 		need = 0
 		for _, s := range spans {
-			start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+			start, end := int(s.Start), int(s.End)
+			if start >= 0 && start < slab.TokenMax && end > start && end < slab.TokenMax && end-start <= slab.MinChunk {
+				need++
+				continue
+			}
+			start, end, ok := slab.ClipSpan(src, start, end)
 			if !ok {
 				continue
 			}
@@ -146,7 +151,14 @@ func packSpansTokens(src string, spans []crayon.Span) []crayon.Token {
 	}
 	out := make([]crayon.Token, 0, need)
 	for _, s := range spans {
-		start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+		start, end := int(s.Start), int(s.End)
+		if start >= 0 && start < slab.TokenMax && end > start && end < slab.TokenMax && end-start <= slab.MinChunk {
+			out = append(out, crayon.Token(uint32(start)<<(slab.TokenLenBits+slab.TokenClassBits)|
+				uint32(end-start-1)<<slab.TokenClassBits|
+				uint32(s.Class)&slab.TokenClassMask))
+			continue
+		}
+		start, end, ok := slab.ClipSpan(src, start, end)
 		if !ok {
 			continue
 		}

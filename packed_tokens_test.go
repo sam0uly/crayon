@@ -92,3 +92,37 @@ func TestIndexTokenMaxEdgeBehavior(t *testing.T) {
 		t.Fatal("Span.Pack must still accept a span starting at 16383")
 	}
 }
+
+func TestEmitSpansReservationCap(t *testing.T) {
+	overlapping := make([]Span, 0xffff+1)
+	for i := range overlapping {
+		overlapping[i] = Span{Start: 0, End: 1, Class: Plain}
+	}
+	tests := []struct {
+		name  string
+		spans []Span
+		want  int
+	}{
+		{name: "reservation cap", spans: overlapping, want: 0xffff},
+		{name: "MinChunk boundary control", want: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.spans == nil {
+				for _, n := range []int{slab.MinChunk, slab.MinChunk + 1} {
+					var store slab.Store[Token]
+					entry := emitSpans(&store, strings.Repeat("a", n), []Span{{Start: 0, End: int32(n), Class: Comment}})
+					if got := int(entry & 0xffff); got != tc.want {
+						t.Errorf("chunks for %d bytes = %d, want %d", n, got, tc.want)
+					}
+				}
+				return
+			}
+			var store slab.Store[Token]
+			entry := emitSpans(&store, "", tc.spans)
+			if got := int(entry & 0xffff); got != tc.want {
+				t.Fatalf("chunks = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

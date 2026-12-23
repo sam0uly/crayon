@@ -45,14 +45,15 @@ func ChunkEnd(src string, start, end int) int {
 	return next
 }
 
+const MinChunk = TokenMaxLen - (utf8.UTFMax - 1)
+
 // MaxChunks returns an upper bound on the chunks needed for n bytes after
 // rune alignment backs a chunk up by at most utf8.UTFMax-1 bytes.
 func MaxChunks(n int) int {
 	if n <= 0 {
 		return 0
 	}
-	const minChunk = TokenMaxLen - (utf8.UTFMax - 1)
-	return (n + minChunk - 1) / minChunk
+	return (n + MinChunk - 1) / MinChunk
 }
 
 // PackWord encodes one packed token word from its byte range and class.
