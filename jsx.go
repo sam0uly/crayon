@@ -475,7 +475,7 @@ func matchJSXGeneric(src string, open int) int {
 			depth--
 			if depth == 0 {
 				after := k + 1
-				if after == len(src) || isSpaceByte(src[after]) || src[after] == '>' || src[after] == '/' {
+				if after == len(src) || isSpaceByte(src[after]) || src[after] == '\r' || src[after] == '>' || src[after] == '/' {
 					return k
 				}
 				return -1
