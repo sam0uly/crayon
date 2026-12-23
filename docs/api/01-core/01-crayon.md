@@ -56,10 +56,10 @@ Scores rank evidence from strongest to weakest; each language appears at most on
 | Score | Reason | Evidence |
 | --- | --- | --- |
 | `100` | `"exact filename"` | Registered exact filename. |
-| `99` | `"filename convention"` | Prefix convention such as `Dockerfile.*`, `Containerfile.*`, `.env.*`, or `Makefile.*`. |
 | `95` | `"content disambiguation"` | `DetectContent` differs from the extension-only hit. |
 | `91` | `"extension disambiguated by first line"` | First-line marker disambiguates an overloaded extension. |
 | `90` | `"extension"` | Registered extension. |
+| `85` | `"filename convention"` | Prefix convention such as `Dockerfile.*`, `Containerfile.*`, `.env.*`, or `Makefile.*`. |
 | `80` | `"shebang"` | First line `#!` resolves through the shebang table, including `/usr/bin/env` flags and assignments. |
 | `70` | `"content"` or `"first line"` | Content or modeline evidence without an extension match, or a lower-ranked first-line candidate alongside a path match. |
 | `60` | `"fence tag"` | First non-blank line opens a Markdown fence with a known tag. |

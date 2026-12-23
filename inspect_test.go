@@ -253,3 +253,26 @@ func TestDetectCandidates(t *testing.T) {
 		}
 	})
 }
+
+func TestDetectCandidatesPrecedenceMatchesDetect(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, head string
+		want             *Language
+	}{
+		{"extension before convention", "dockerfile.go", "", goLang},
+		{"python extension before convention", "makefile.py", "", pythonLang},
+		{"JSON extension before convention", ".env.json", "", jsonLang},
+		{"content before convention", "Dockerfile.h", "#include <vector>\nclass Foo {};\n", cppLang},
+		{"control convention before shebang", "Dockerfile.prod", "#!/bin/sh\n", dockerfileLang},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DetectContent(tc.path, tc.head); got != tc.want {
+				t.Errorf("DetectContent = %v, want %v", got, tc.want)
+			}
+			cands := DetectCandidates(tc.path, tc.head)
+			if len(cands) == 0 || cands[0].Language != tc.want {
+				t.Errorf("candidates = %+v, want top %v", cands, tc.want)
+			}
+		})
+	}
+}

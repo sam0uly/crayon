@@ -311,11 +311,11 @@ type DetectionCandidate struct {
 }
 
 // Detection candidate reasons and weights. Exact filename matches always rank
-// first, followed by filename conventions, extension/content disambiguation,
-// plain extensions, shebangs, content markers, fence tags, and aliases.
+// first, followed by content and extension disambiguation, plain extensions,
+// filename conventions, shebangs, content markers, fence tags, and aliases.
 const (
 	scoreExactFilename = 100
-	scoreFilenameConv  = 99
+	scoreFilenameConv  = 85
 	scoreContentDisamb = 95
 	scoreExtensionLine = 91
 	scoreExtension     = 90
