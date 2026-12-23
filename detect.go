@@ -851,16 +851,33 @@ func lookupEmacsMode(mode string) *Language {
 }
 
 // hasVersionedPrefix reports whether field equals prefix or starts with prefix
-// followed by a version digit or dot (e.g. "ruby3.2", "lua5.4", "node20").
+// followed by a strict numeric version, optionally prefixed by "-". Python
+// also allows one trailing "t" after a numeric version for free-threaded builds.
 func hasVersionedPrefix(field, prefix string) bool {
 	if !strHasPrefix(field, prefix) {
 		return false
 	}
-	if len(field) == len(prefix) {
+	suffix := field[len(prefix):]
+	if suffix == "" {
 		return true
 	}
-	c := field[len(prefix)]
-	return isDigit(c) || c == '.'
+	if suffix[0] == '-' {
+		suffix = suffix[1:]
+	} else if prefix == "python" && suffix[len(suffix)-1] == 't' {
+		suffix = suffix[:len(suffix)-1]
+	}
+	digit := false
+	for i := 0; i < len(suffix); i++ {
+		if isDigit(suffix[i]) {
+			digit = true
+			continue
+		}
+		if suffix[i] != '.' || !digit || i+1 == len(suffix) {
+			return false
+		}
+		digit = false
+	}
+	return digit
 }
 
 // shebang maps an interpreter line to a language without allocating. It begins
@@ -959,6 +976,7 @@ var shebangRules = [...]shebangRule{
 	{"bun", javascriptLang, false},
 	{"ruby", rubyLang, true},
 	{"lua", luaLang, true},
+	{"luajit", luaLang, true},
 	{"perl", perlLang, true},
 	{"php", phpPageLang, true},
 	{"awk", awkLang, false},
@@ -992,9 +1010,6 @@ var shebangRules = [...]shebangRule{
 }
 
 func lookupShebang(field string) *Language {
-	if strHasPrefix(field, "luajit") {
-		return luaLang
-	}
 	for i := range shebangRules {
 		r := &shebangRules[i]
 		if r.versioned {

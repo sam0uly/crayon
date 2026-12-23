@@ -118,6 +118,43 @@ func TestDetectContentDotPPInlineComments(t *testing.T) {
 	}
 }
 
+func TestDetectShebangBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		want  []*Language
+	}{
+		{"luajitwrapper", []string{"#!/usr/bin/env luajitwrapper"}, []*Language{nil}},
+		{"luajit-custom", []string{"#!/usr/bin/env luajit-custom"}, []*Language{nil}},
+		{"python.sh", []string{"#!/usr/bin/env python.sh"}, []*Language{nil}},
+		{"node.js", []string{"#!/usr/bin/env node.js"}, []*Language{nil}},
+		{"python3foo", []string{"#!/usr/bin/env python3foo"}, []*Language{nil}},
+		{"node20foo", []string{"#!/usr/bin/env node20foo"}, []*Language{nil}},
+		{"python3.", []string{"#!/usr/bin/env python3."}, []*Language{nil}},
+		{"python3..1", []string{"#!/usr/bin/env python3..1"}, []*Language{nil}},
+		{"valid versions", []string{
+			"#!/usr/bin/env python3", "#!/usr/bin/env python3.12",
+			"#!/usr/bin/env luajit2.1", "#!/usr/bin/env luajit-2.1",
+			"#!/usr/bin/env python3.13t", "#!/usr/bin/env node20",
+		}, []*Language{pythonLang, pythonLang, luaLang, luaLang, pythonLang, javascriptLang}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for i, line := range tc.lines {
+				want := tc.want[i]
+				if got := Detect("script", line); got != want {
+					t.Errorf("Detect(%q) = %s, want %s", line, name(got), name(want))
+				}
+				got := DetectCandidates("script", line)
+				if want == nil && len(got) != 0 {
+					t.Errorf("DetectCandidates(%q) = %+v, want none", line, got)
+				} else if want != nil && (len(got) == 0 || got[0].Language != want) {
+					t.Errorf("DetectCandidates(%q) = %+v, want top %s", line, got, name(want))
+				}
+			}
+		})
+	}
+}
+
 func TestEdgeCoreLexerAndTables(t *testing.T) {
 	t.Run("scanString continuation and trailing escaped quote", func(t *testing.T) {
 		l1, l2 := `s = f"hello \`, `{len(name)} {name}"`
