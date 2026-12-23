@@ -2134,9 +2134,16 @@ func lineRuby(dst []Span, src string, maxEmit int) ([]Span, bool) {
 	if strIndex(src, "<<~") >= 0 || strIndex(src, "<<-") >= 0 {
 		return dst, false
 	}
-	for i := 0; i+1 < n; i++ {
-		if src[i] == '<' && src[i+1] == '<' && i+2 < n && src[i+2] >= 'A' && src[i+2] <= 'Z' {
-			return dst, false
+	for i := 0; i+2 < n; i++ {
+		if src[i] == '<' && src[i+1] == '<' {
+			if src[i+2] >= 'A' && src[i+2] <= 'Z' {
+				return dst, false
+			}
+			if src[i+2] == '"' {
+				if _, _, _, _, _, ok := parseHeredoc(hdRuby, src, i); ok {
+					return dst, false
+				}
+			}
 		}
 	}
 	for i := 0; i+1 < n; i++ {
