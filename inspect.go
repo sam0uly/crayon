@@ -132,16 +132,19 @@ func newStateInfo(lang *Language, active, host scanState, activeHD, hostHD *here
 	}
 	if info.String {
 		info.Interp = active.isInterp()
-		if info.Interp {
-			info.InterpKind = interpKindOf(lang, active)
-		}
 		if !info.Raw && lang != nil {
 			ruleIdx := active.rule()
 			rules := lang.stringRules()
 			if ruleIdx >= 1 && ruleIdx <= len(rules) {
 				info.QuoteRule = ruleIdx
 				info.Quote = rules[ruleIdx-1].Quote
+				if rules[ruleIdx-1].Interp != interpNone {
+					info.Interp = true
+				}
 			}
+		}
+		if info.Interp {
+			info.InterpKind = interpKindOf(lang, active)
 		}
 	}
 

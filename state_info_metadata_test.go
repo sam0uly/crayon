@@ -36,3 +36,28 @@ func TestStateInfoMetadataActiveFrameLanguage(t *testing.T) {
 		})
 	}
 }
+
+func TestStateInfoMetadataRuleInterpolation(t *testing.T) {
+	tests := []struct {
+		name, line string
+		rule       int
+		quote      byte
+		interp     bool
+		kind       string
+	}{
+		{name: "template", line: "const s = `hello ${", rule: 3, quote: '`', interp: true, kind: "dollar-brace"},
+		{name: "single quote control", line: `const s = 'open\`, interp: false, kind: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(markdownLang)
+			s.SkipLine("```javascript")
+			s.SkipLine(tc.line)
+			for _, got := range []StateInfo{s.StateInfo(), s.Cursor().StateInfo()} {
+				if got.Interp != tc.interp || got.InterpKind != tc.kind || tc.rule != 0 && (got.QuoteRule != tc.rule || got.Quote != tc.quote) {
+					t.Errorf("metadata = %+v, want rule %d quote %q interp %v kind %q", got, tc.rule, tc.quote, tc.interp, tc.kind)
+				}
+			}
+		})
+	}
+}
