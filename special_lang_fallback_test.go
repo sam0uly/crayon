@@ -1,0 +1,62 @@
+package crayon
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestRubyUnclosedStringFallback(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  [][]Span
+		info  []StateInfo
+	}{
+		{
+			name:  "unclosed",
+			lines: []string{`s = "hello`, `world"`, `next = 1`},
+			want: [][]Span{
+				{{2, 3, Operator}, {4, 10, String}},
+				{{0, 6, String}},
+				{{0, 4, Keyword}, {5, 6, Operator}, {7, 8, Number}},
+			},
+			info: []StateInfo{{String: true, Quote: '"', OpenDelimiters: 1}, {}, {}},
+		},
+		{
+			name:  "trailing escaped quote",
+			lines: []string{`s = "hello\"`, `world"`, `next = 1`},
+			want: [][]Span{
+				{{2, 3, Operator}, {4, 10, String}, {10, 12, Escape}},
+				{{0, 6, String}},
+				{{0, 4, Keyword}, {5, 6, Operator}, {7, 8, Number}},
+			},
+			info: []StateInfo{{String: true, Quote: '"', OpenDelimiters: 1}, {}, {}},
+		},
+		{
+			name:  "closed control",
+			lines: []string{`s = "hello"`},
+			want:  [][]Span{{{2, 3, Operator}, {4, 11, String}}},
+			info:  []StateInfo{{}},
+		},
+	}
+	prefix := Span{Start: 1000, End: 1001, Class: Doc}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(rubyLang)
+			for i, line := range tc.lines {
+				dst := make([]Span, 1, 128)
+				dst[0] = prefix
+				got := s.ScanLine(dst, line)
+				want := append([]Span{prefix}, tc.want[i]...)
+				if len(got) == 0 || got[0] != prefix || !slices.Equal(got, want) {
+					t.Fatalf("line %d: spans = %v, want prefix-first %v", i+1, got, want)
+				}
+				gotInfo, wantInfo := s.StateInfo(), tc.info[i]
+				if gotInfo.String != wantInfo.String || gotInfo.Quote != wantInfo.Quote ||
+					gotInfo.OpenDelimiters != wantInfo.OpenDelimiters {
+					t.Fatalf("line %d: state = %+v, want %+v", i+1, gotInfo, wantInfo)
+				}
+			}
+		})
+	}
+}

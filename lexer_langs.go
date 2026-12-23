@@ -2118,6 +2118,7 @@ func lineTcl(dst []Span, src string, maxEmit int) ([]Span, bool) {
 }
 
 func lineRuby(dst []Span, src string, maxEmit int) ([]Span, bool) {
+	orig := dst
 	n := len(src)
 	first := 0
 	for first < n && isSpaceByte(src[first]) {
@@ -2163,9 +2164,10 @@ func lineRuby(dst []Span, src string, maxEmit int) ([]Span, bool) {
 				}
 				j++
 			}
-			if j < n {
-				j++
+			if j >= n {
+				return orig, false
 			}
+			j++
 			dst = emitCold(dst, i, j, String, maxEmit)
 			i = j
 			continue
