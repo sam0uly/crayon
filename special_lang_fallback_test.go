@@ -173,3 +173,55 @@ func TestFSharpUnclosedStringFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestFSharpVerbatimStringFallback(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  [][]Span
+		info  []StateInfo
+	}{
+		{
+			name:  "multiline",
+			lines: []string{`let s = @"hello`, `world"`, `let t = 1`},
+			want: [][]Span{
+				{{0, 3, Keyword}, {6, 7, Operator}, {8, 15, String}},
+				{{0, 6, String}},
+				{{0, 3, Keyword}, {4, 5, Function}, {6, 7, Operator}, {8, 9, Number}},
+			},
+			info: []StateInfo{{String: true, Raw: true, RawKind: "csharp-verbatim", OpenDelimiters: 1}, {}, {}},
+		},
+		{
+			name:  "backslash and doubled quote",
+			lines: []string{`let s = @"a\b""c"`},
+			want:  [][]Span{{{0, 3, Keyword}, {6, 7, Operator}, {8, 17, String}}},
+			info:  []StateInfo{{}},
+		},
+		{
+			name:  "append operator control",
+			lines: []string{`let xs = a @ b`},
+			want:  [][]Span{{{0, 3, Keyword}, {4, 6, Function}, {7, 8, Operator}}},
+			info:  []StateInfo{{}},
+		},
+	}
+	prefix := Span{Start: 1000, End: 1001, Class: Doc}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(fsharpLang)
+			for i, line := range tc.lines {
+				dst := make([]Span, 1, 128)
+				dst[0] = prefix
+				got := s.ScanLine(dst, line)
+				want := append([]Span{prefix}, tc.want[i]...)
+				if len(got) == 0 || got[0] != prefix || !slices.Equal(got, want) {
+					t.Fatalf("line %d: spans = %v, want prefix-first %v", i+1, got, want)
+				}
+				gotInfo, wantInfo := s.StateInfo(), tc.info[i]
+				if gotInfo.String != wantInfo.String || gotInfo.Raw != wantInfo.Raw ||
+					gotInfo.RawKind != wantInfo.RawKind || gotInfo.OpenDelimiters != wantInfo.OpenDelimiters {
+					t.Fatalf("line %d: state = %+v, want %+v", i+1, gotInfo, wantInfo)
+				}
+			}
+		})
+	}
+}

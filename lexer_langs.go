@@ -1813,6 +1813,9 @@ func lineFSharp(dst []Span, src string, maxEmit int) ([]Span, bool) {
 			i = j
 			continue
 		}
+		if c == '@' && i+1 < n && src[i+1] == '"' {
+			return orig, false
+		}
 		i++
 	}
 	return dst, true
