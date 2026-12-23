@@ -1,6 +1,7 @@
 package diff_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -418,4 +419,102 @@ func TestDiffCursorCheckpointsAndSaturation(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestBuilderDelimiterHistoryIsolation(t *testing.T) {
+	cpp := crayon.Lookup("cpp")
+	opener := func(i int) string { return fmt.Sprintf(`const char *s = R"D%d(unterminated`, i) }
+	closer := func(i int) string { return fmt.Sprintf(`)D%d";`, i) }
+	overflow := []string{opener(31), closer(31)}
+	scan := func(history int, lines ...string) (bool, [][]tok) {
+		s := crayon.NewScanner(cpp)
+		for i := range history {
+			s.ScanLine(nil, opener(i))
+			s.ScanLine(nil, closer(i))
+		}
+		tokens := make([][]tok, len(lines))
+		for i, line := range lines {
+			for _, span := range s.ScanLine(nil, line) {
+				tokens[i] = append(tokens[i], tok{span.Class, line[span.Start:span.End]})
+			}
+		}
+		return s.Cursor().Degraded(), tokens
+	}
+	tests := []struct {
+		name                   string
+		build                  func(*diff.Builder)
+		oldHistory, newHistory int
+		oldLines               []string
+		openLine, closeLine    int
+	}{
+		{
+			name: "old 31 new 0 followed by Context 32nd",
+			build: func(b *diff.Builder) {
+				b.New("int x;", 1)
+				for i := range 31 {
+					b.Old(opener(i), 10+2*i)
+					b.Old(closer(i), 11+2*i)
+				}
+				b.Context(overflow[0], 100, 2)
+				b.Context(overflow[1], 101, 3)
+			},
+			oldHistory: 31, oldLines: overflow, openLine: 2, closeLine: 3,
+		},
+		{
+			name: "Context 31 followed by New 32nd unsync",
+			build: func(b *diff.Builder) {
+				for i := range 31 {
+					b.Context(opener(i), 10+2*i, 10+2*i)
+					b.Context(closer(i), 11+2*i, 11+2*i)
+				}
+				b.New(overflow[0], 100)
+				b.New(overflow[1], 101)
+			},
+			oldHistory: 31, newHistory: 31, openLine: 100, closeLine: 101,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			b := diff.NewBuilder(cpp)
+			test.build(b)
+			oldCur, newCur := b.Cursors()
+			oldDegraded, _ := scan(test.oldHistory, test.oldLines...)
+			newDegraded, newTokens := scan(test.newHistory, overflow...)
+			if got := oldCur.Degraded(); got != oldDegraded {
+				t.Errorf("old degradation = %v, standalone = %v", got, oldDegraded)
+			}
+			if got := newCur.Degraded(); got != newDegraded {
+				t.Errorf("new degradation = %v, standalone = %v", got, newDegraded)
+			}
+			idx := b.Build()
+			if got := spansOf(idx.New(test.openLine), overflow[0]); !slices.Equal(got, newTokens[0]) {
+				t.Errorf("new opener tokens = %v, standalone = %v", got, newTokens[0])
+			}
+			if got := spansOf(idx.New(test.closeLine), overflow[1]); !slices.Equal(got, newTokens[1]) {
+				t.Errorf("new closer tokens = %v, standalone = %v", got, newTokens[1])
+			}
+		})
+	}
+
+	t.Run("equal history resync control", func(t *testing.T) {
+		b := diff.NewBuilder(cpp)
+		b.New("int x;", 1)
+		for i := range 31 {
+			b.Old(opener(i), 10+2*i)
+			b.Old(closer(i), 11+2*i)
+			b.New(opener(30-i), 200+2*i)
+			b.New(closer(30-i), 201+2*i)
+		}
+		const line = "int after;"
+		b.Context(line, 100, 300)
+		oldCur, newCur := b.Cursors()
+		if oldCur != newCur {
+			t.Error("equal delimiter histories did not resync")
+		}
+		_, want := scan(31, line)
+		idx := b.Build()
+		if got := spansOf(idx.New(300), line); !slices.Equal(got, want[0]) {
+			t.Errorf("resynced new tokens = %v, standalone = %v", got, want[0])
+		}
+	})
 }
