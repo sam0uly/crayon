@@ -38,13 +38,13 @@ The class-mode standalone output contains this snippet:
 
 ## Options
 
-`Options` configures a `Formatter`; its zero value uses `theme.Default`, inline style attributes, class prefix `"crayon-"`, bare span output, line number `1`, and no line numbers. Class prefixes keep ASCII letters, digits, `-`, and `_`; other bytes are dropped, valid prefixes are used verbatim, and an empty or all-invalid prefix becomes `"crayon-"`.
+`Options` configures a `Formatter`; its zero value uses `theme.Default`, inline style attributes, class prefix `"crayon-"`, bare span output, line number `1`, and no line numbers. Class prefixes keep ASCII letters, digits, `-`, and `_`; other bytes are dropped. After filtering, a prefix starting with a digit or with `-` followed by a digit falls back to `"crayon-"`, as does an empty or all-invalid prefix. Letter/underscore starts, `-` followed by a letter, `_`, or `-`, a single `-` prefix (with the guaranteed letter suffix), and double-hyphen forms such as `--1-` remain valid.
 
 | `Options` field | Type | Default | Description |
 | --- | --- | --- | --- |
 | `Theme` | `*theme.Theme` | `theme.Default` | Palette for token and base styles; nil selects `theme.Default`. |
 | `WithClasses` | `bool` | `false` | Emit `class="..."` attributes instead of inline styles. |
-| `ClassPrefix` | `string` | `"crayon-"` | Prefix for generated classes when `WithClasses` is set and for CSS; a valid prefix is verbatim, so include a trailing `-` if desired (`"hl-"` produces `hl-kw` and `hl-pre`). |
+| `ClassPrefix` | `string` | `"crayon-"` | Prefix for generated classes when `WithClasses` is set and for CSS; a valid prefix is verbatim, so include a trailing `-` if desired (`"hl-"` produces `hl-kw` and `hl-pre`). After ASCII filtering, digit starts and hyphen-digit starts use `"crayon-"`; CSS Syntax Level 3 forms including `_1-`, `-a-`, `-`, and `--1-` are preserved. |
 | `Standalone` | `bool` | `false` | Wrap full `Format` output in `<pre ...><code>...</code></pre>`; this is a standalone block, not a full HTML document. |
 | `LineNumbers` | `bool` | `false` | Prefix each rendered line with a line-number span. |
 | `StartLine` | `int` | `1` | First 1-based line; non-positive becomes `1`. |
@@ -101,7 +101,7 @@ With `WithClasses`, names are the sanitized `ClassPrefix` followed by a class su
 | `Label` | `label` | `Regex` | `regex` |
 | `Property` | `prop` | — | — |
 
-`Formatter.CSS` writes rules in order, each ending with a newline: a prefix-plus-`pre` rule when the theme background or foreground is set, a prefix-plus-`ln` rule with `user-select:none` and the comment color when set, and one rule per class `Keyword..Property` with non-zero style. For example, `html.CSS(th, "code-")` produces `.code-pre`, `.code-ln`, and token rules such as `.code-kw { color:#rrggbb; }`; embed the stylesheet in `<style>` alongside class output.
+`Formatter.CSS` writes rules in order, each ending with a newline: a prefix-plus-`pre` rule when the theme background or foreground is set, a prefix-plus-`ln` rule with `user-select:none` and the comment color when set, and one rule per class `Keyword..Property` with non-zero style. It uses the same sanitized prefix as HTML: invalid digit or hyphen-digit starts such as `1-` and `-1-` fall back to `crayon-`, producing `.crayon-pre` and `.crayon-kw`, while valid `--1-` is preserved. For example, `html.CSS(th, "code-")` produces `.code-pre`, `.code-ln`, and token rules such as `.code-kw { color:#rrggbb; }`; embed the stylesheet in `<style>` alongside class output.
 
 With `WithClasses`, generated CSS colors token spans and defines the prefix-plus-`pre` rule for the `Standalone` wrapper, but bare class fragments lack the theme’s base background and foreground, so use a styled container or `Standalone`. In inline mode, base colors likewise apply only to a standalone `<pre>`, not to bare spans outside it.
 
@@ -109,7 +109,7 @@ With `WithClasses`, generated CSS colors token spans and defines the prefix-plus
 
 Nil themes select `theme.Default`, nil writers return `nil`, and nil languages escape text while still applying wrappers, line numbers, and line splitting. Empty source emits nothing when not standalone and an empty wrapper when standalone; `StartLine` affects numbering only.
 
-`FormatLine` and `FormatTokens` emit no wrapper, line numbers, or trailing newline. Source text is escaped, theme colors are constrained to hex colors, and class prefixes are sanitized to ASCII letters, digits, `-`, and `_`.
+`FormatLine` and `FormatTokens` emit no wrapper, line numbers, or trailing newline. Source text is escaped, theme colors are constrained to hex colors, and class prefixes are sanitized to ASCII letters, digits, `-`, and `_`; after filtering, digit starts and `-` followed by a digit fall back to `"crayon-"`, while valid CSS Syntax Level 3 identifier starts are preserved.
 
 ## Related pages
 

@@ -178,21 +178,24 @@ func sanitizePrefix(p string) string {
 			break
 		}
 	}
-	if valid {
-		return p
-	}
-	var buf [64]byte
-	out := buf[:0]
-	for i := 0; i < len(p); i++ {
-		c := p[i]
-		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '-' || c == '_' {
-			out = append(out, c)
+	if !valid {
+		var buf [64]byte
+		out := buf[:0]
+		for i := 0; i < len(p); i++ {
+			c := p[i]
+			if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') || c == '-' || c == '_' {
+				out = append(out, c)
+			}
 		}
+		p = string(out)
 	}
-	if len(out) == 0 {
+	if p == "" {
 		return defaultClassPrefix
 	}
-	return string(out)
+	if ('0' <= p[0] && p[0] <= '9') || (len(p) > 1 && p[0] == '-' && '0' <= p[1] && p[1] <= '9') {
+		return defaultClassPrefix
+	}
+	return p
 }
 
 const hexDigits = "0123456789abcdef"

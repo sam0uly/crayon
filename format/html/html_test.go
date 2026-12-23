@@ -168,3 +168,44 @@ func TestConcurrentHTMLFormatting(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestClassPrefixCSSSelectors(t *testing.T) {
+	tests := []struct {
+		name, prefix, want, invalid, control string
+	}{
+		{"leading digit", "1-", "crayon-", "1-", ""},
+		{"hyphen then digit", "-1-", "crayon-", "-1-", ""},
+		{"stripped character exposes digit", "!1-", "crayon-", "1-", ""},
+		{"valid identifier starts", "_1-", "_1-", "", "--1-"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, prefix := range []string{tt.prefix, tt.control} {
+				if prefix == "" {
+					continue
+				}
+				want := tt.want
+				if prefix == tt.control {
+					want = prefix
+				}
+				t.Run(prefix, func(t *testing.T) {
+					f := html.New(html.Options{WithClasses: true, ClassPrefix: prefix, Standalone: true})
+					out := f.FormatString(crayon.Lookup("go"), "func f() {}\n")
+					var css strings.Builder
+					if err := f.CSS(&css); err != nil {
+						t.Fatal(err)
+					}
+					if !strings.Contains(out, `<pre class="`+want+`pre">`) || !strings.Contains(out, `<span class="`+want+`kw">`) {
+						t.Errorf("HTML does not use prefix %q: %s", want, out)
+					}
+					if !strings.Contains(css.String(), "."+want+"pre {") || !strings.Contains(css.String(), "."+want+"kw {") {
+						t.Errorf("CSS does not use prefix %q:\n%s", want, css.String())
+					}
+					if tt.invalid != "" && (strings.Contains(out, `class="`+tt.invalid) || strings.Contains(css.String(), "."+tt.invalid+"pre {") || strings.Contains(css.String(), "."+tt.invalid+"kw {")) {
+						t.Errorf("invalid prefix %q remains in HTML or CSS", tt.invalid)
+					}
+				})
+			}
+		})
+	}
+}
