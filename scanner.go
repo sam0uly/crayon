@@ -285,7 +285,7 @@ func (s *Scanner) ScanLine(dst []Span, line string) []Span {
 					return dst
 				case fsShell:
 					dst, s.st = lineShellFast(s.lang, s.p, dst, line, s.st, &s.dels, &s.hd)
-					if s.st&^stateExpr != 0 || (s.hd != nil && s.hd.n > 0) {
+					if s.st&^stateExpr != 0 || (s.hd != nil && (s.hd.n > 0 || s.hd.overflow)) {
 						s.updateDegraded(&s.degraded, s.st, &s.in, s.hd)
 					}
 					return dst

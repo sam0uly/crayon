@@ -3,6 +3,7 @@ package crayon
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,40 @@ func TestShellHeredocFallback(t *testing.T) {
 					!reflect.DeepEqual(fastCursor, generalCursor) ||
 					!fastCursor.Degraded() && !generalCursor.Degraded() && !fastCursor.Equal(generalCursor) {
 					t.Errorf("line %d: fast/general state, queue, StateInfo, or Cursor differs", i+1)
+				}
+			}
+		})
+	}
+}
+
+func TestShellOverlongDelimiterDegradation(t *testing.T) {
+	tests := []struct {
+		name      string
+		delimiter int
+		want      bool
+	}{
+		{name: "overlong delimiter", delimiter: heredocWordMax + 1, want: true},
+		{name: "at limit control", delimiter: heredocWordMax, want: false},
+	}
+	oldFS := shellLang.fastScan
+	defer func() { shellLang.fastScan = oldFS }()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			shellLang.fastScan = fsNone
+			general := NewScanner(shellLang)
+			shellLang.fastScan = fsShell
+			fast := NewScanner(shellLang)
+			lines := []string{"cat <<" + strings.Repeat("A", tc.delimiter), "echo after"}
+			for i, line := range lines {
+				fast.SkipLine(line)
+				general.SkipLine(line)
+				gotFast, gotGeneral := fast.StateInfo(), general.StateInfo()
+				cursorDegraded := fast.Cursor().Degraded()
+				if fast.degraded != tc.want || general.degraded != tc.want || gotFast.Degraded != tc.want || gotGeneral.Degraded != tc.want || cursorDegraded != tc.want {
+					t.Errorf("line %d: degraded fast/general = %v/%v, StateInfo = %v/%v, cursor = %v, want %v", i+1, fast.degraded, general.degraded, gotFast.Degraded, gotGeneral.Degraded, cursorDegraded, tc.want)
+				}
+				if !reflect.DeepEqual(gotFast, gotGeneral) {
+					t.Errorf("line %d: fast StateInfo = %+v, general = %+v", i+1, gotFast, gotGeneral)
 				}
 			}
 		})
