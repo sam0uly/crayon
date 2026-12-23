@@ -82,7 +82,7 @@ An unset color (`Color{Set: false}`) emits no ANSI or HTML color, `Color.Hex()` 
 
 `New` and built-in initialization copy extended-class fallback styles once; `Theme.Style` indexes the table directly with no fallback and returns zero for nil or out-of-range classes. Built-in and constructed themes are safe for concurrent reads, `All` returns a fresh slice, and `Hex()` returns a fresh string.
 
-Themes have no line handling; ANSI formatting preserves original line endings, including CRLF, LF, mixed endings, empty final lines, and lone trailing carriage returns. Nil themes select `theme.Default` in formatters, `annotate`, and semantic style helpers.
+Themes have no line handling; both ANSI and HTML formatting preserve original line endings, including CRLF, LF, mixed endings, empty final lines, and lone trailing carriage returns. Nil themes select `theme.Default` in formatters, `annotate`, and semantic style helpers.
 
 ## Related pages
 

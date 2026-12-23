@@ -311,7 +311,11 @@ func (f *Formatter) Format(w io.Writer, lang *crayon.Language, src string) error
 			rawLine = src[pos:]
 			pos = len(src)
 		}
-		line := strings.TrimSuffix(rawLine, "\r")
+		crlf := hasNL && strings.HasSuffix(rawLine, "\r")
+		line := rawLine
+		if crlf {
+			line = rawLine[:len(rawLine)-1]
+		}
 
 		if f.lineNumbers {
 			out = appendLineNumberHTML(out, lineNum, width, f.lineNumOpen)
@@ -324,6 +328,9 @@ func (f *Formatter) Format(w io.Writer, lang *crayon.Language, src string) error
 			out = appendEscapedHTML(out, line)
 		}
 		if hasNL {
+			if crlf {
+				out = append(out, '\r')
+			}
 			out = append(out, '\n')
 		}
 		if len(out) >= 4096 {

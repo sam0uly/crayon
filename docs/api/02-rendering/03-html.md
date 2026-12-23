@@ -68,7 +68,7 @@ A `Formatter` precomputes wrappers, line-number tags, and per-class opening tags
 
 ## Full-document formatting
 
-`Format` splits on `\n`, strips a trailing `\r` before scanning or escaping, and writes `\n` only where the source had a newline. CRLF normalizes to LF, an existing final newline is preserved, and no trailing newline is added; with a nil `lang`, all source bytes are escaped without token spans while line numbers, wrappers, and line splitting still apply. `FormatLine` and `FormatTokens` emit no standalone wrapper, line number, or trailing newline.
+`Format` splits on `\n`, strips `\r` only when paired with LF before scanning or escaping, and preserves the original per-line endings: it emits `\r\n` for CRLF, `\n` for LF, and nothing otherwise. Original CRLF, LF, mixed endings, empty final lines, and lone trailing CR are preserved instead of CRLF being normalized to LF; a lone trailing `\r` remains in the rendered line, and no trailing newline is added. With a nil `lang`, all source bytes are escaped without token spans while line numbers, wrappers, and line splitting still apply. `FormatLine` and `FormatTokens` emit no standalone wrapper, line number, or trailing newline.
 
 When `Standalone` is true, output starts with `<pre class="<prefix>pre"><code>` in class mode, or `<pre style="..."><code>` in inline mode when the theme has a base background or foreground, or `<pre><code>` when neither is set. The block ends with `</code></pre>`; empty source still emits an empty wrapper, while non-standalone empty source emits nothing.
 

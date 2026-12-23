@@ -90,6 +90,29 @@ func TestXSSEscapingNilAndClamping(t *testing.T) {
 	}
 }
 
+func TestFormatPreservesLineEndings(t *testing.T) {
+	tests := []struct{ name, src string }{
+		{"CRLF", "a\r\nb\r\n"},
+		{"CRLF empty final", "a\r\n\r\n"},
+		{"lone trailing CR", "a\r"},
+		{"mixed endings", "a\r\nb\nc\r\nd\r"},
+		{"LF control", "a\nb\n"},
+	}
+	formatter := html.New(html.Options{})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := formatter.FormatString(nil, tt.src); got != tt.src {
+				t.Errorf("FormatString(nil, %q) = %q, want %q", tt.src, got, tt.src)
+			}
+		})
+	}
+	const src = "a\r\nb\r\n"
+	standalone := html.New(html.Options{Standalone: true, Theme: &theme.Theme{}})
+	if got, want := standalone.FormatString(nil, src), "<pre><code>"+src+"</code></pre>"; got != want {
+		t.Errorf("standalone CRLF = %q, want %q", got, want)
+	}
+}
+
 func TestConcurrentHTMLFormatting(t *testing.T) {
 	f := html.New(html.Options{Theme: theme.CatppuccinMocha, Standalone: true, LineNumbers: true})
 	lang := crayon.Lookup("go")
