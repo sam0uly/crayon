@@ -48,3 +48,47 @@ func TestIndexDocumentUTF8PackBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestIndexTokenMaxEdgeBehavior(t *testing.T) {
+	atCeiling := Span{Start: slab.TokenMax, End: slab.TokenMax + 1, Class: Keyword}
+	tests := []struct {
+		name  string
+		src   string
+		spans []Span
+		want  []Span
+	}{
+		{
+			name:  "rune straddling 16383",
+			src:   strings.Repeat("a", 16381) + "€x",
+			spans: []Span{{Start: 16380, End: 16385, Class: Comment}},
+			want:  []Span{{Start: 16380, End: 16381, Class: Comment}},
+		},
+		{
+			name: "characterization control: ASCII exact-end and start-drop",
+			src:  strings.Repeat("a", slab.TokenMax+1),
+			spans: []Span{
+				{Start: 16382, End: 16383, Class: Keyword},
+				atCeiling,
+			},
+			want: []Span{{Start: 16382, End: 16383, Class: Keyword}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var store slab.Store[Token]
+			var side slab.Side
+			side.Set(1, emitSpans(&store, tc.src, tc.spans))
+			tokens := store.Lookup(&side, 1)
+			got := make([]Span, len(tokens))
+			for i, token := range tokens {
+				got[i] = token.Span()
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("tokens = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	if _, ok := atCeiling.Pack(); !ok {
+		t.Fatal("Span.Pack must still accept a span starting at 16383")
+	}
+}

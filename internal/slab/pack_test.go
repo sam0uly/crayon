@@ -41,3 +41,14 @@ func TestMaxChunksAllowsRuneBackoff(t *testing.T) {
 		t.Fatalf("MaxChunks(%d) = %d, want %d", TokenMax, got, want)
 	}
 }
+
+func TestClipSpanTokenMax(t *testing.T) {
+	src := strings.Repeat("a", 16381) + "€x"
+	start, end, ok := ClipSpan(src, 16380, len(src))
+	if !ok || start != 16380 || end != 16381 {
+		t.Fatalf("ClipSpan() = (%d, %d, %t), want (16380, 16381, true)", start, end, ok)
+	}
+	if _, _, ok := ClipSpan(src, TokenMax, TokenMax+1); ok {
+		t.Fatal("ClipSpan accepted a start at TokenMax")
+	}
+}

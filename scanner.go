@@ -12,8 +12,8 @@ import (
 // All methods are safe to call on a nil *Scanner, acting as no-ops and returning
 // zero values. A Scanner is not safe for concurrent use by multiple goroutines.
 //
-// ScanLine and Tokenize emit spans across the entire line; only packed
-// [Token] storage in [Index] is limited to 16,383-byte start offsets.
+// ScanLine and Tokenize emit spans across the entire line; packed [Token]
+// storage in [Index] keeps only the byte prefix before offset 16,383.
 type Scanner struct {
 	lang     *Language
 	p        *prepared

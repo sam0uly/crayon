@@ -241,17 +241,11 @@ func (b *Builder) emit(src string) uint64 {
 	if b.buf[len(b.buf)-1].End-b.buf[0].Start > slab.TokenMaxLen {
 		need = 0
 		for _, s := range b.buf {
-			if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
+			start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+			if !ok {
 				continue
 			}
-			end := int(min(s.End, slab.TokenMax))
-			if end == slab.TokenMax {
-				end = slab.AlignRuneBoundary(src, end)
-			}
-			if end <= int(s.Start) {
-				continue
-			}
-			need += slab.MaxChunks(end - int(s.Start))
+			need += slab.MaxChunks(end - start)
 		}
 		if need == 0 {
 			return 0
@@ -262,13 +256,9 @@ func (b *Builder) emit(src string) uint64 {
 	_ = dst[need-1]
 	cnt := 0
 	for _, s := range b.buf {
-		if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
+		start, end, ok := slab.ClipSpan(src, int(s.Start), int(s.End))
+		if !ok {
 			continue
-		}
-		start := int(s.Start)
-		end := int(min(s.End, slab.TokenMax))
-		if end == slab.TokenMax {
-			end = slab.AlignRuneBoundary(src, end)
 		}
 		for pos := start; pos < end && cnt < need; {
 			next := slab.ChunkEnd(src, pos, end)

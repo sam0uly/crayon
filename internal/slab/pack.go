@@ -19,6 +19,22 @@ func AlignRuneBoundary(src string, off int) int {
 	return off
 }
 
+// ClipSpan applies the packed byte-prefix ceiling and aligns an end at that
+// ceiling to a UTF-8 rune boundary. Starts at or past TokenMax are rejected.
+func ClipSpan(src string, start, end int) (int, int, bool) {
+	if start < 0 || start >= TokenMax || end <= start {
+		return 0, 0, false
+	}
+	end = min(end, TokenMax)
+	if end == TokenMax {
+		end = AlignRuneBoundary(src, end)
+	}
+	if end <= start {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
 // ChunkEnd returns the next packed chunk boundary for src[start:end], backing
 // up to a rune boundary when the TokenMaxLen limit splits a valid rune.
 func ChunkEnd(src string, start, end int) int {
