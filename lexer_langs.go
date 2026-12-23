@@ -1723,6 +1723,7 @@ func lineCuda(dst []Span, src string, maxEmit int) ([]Span, bool) {
 }
 
 func lineFSharp(dst []Span, src string, maxEmit int) ([]Span, bool) {
+	orig := dst
 	if strIndex(src, "//") >= 0 || strIndex(src, "(*") >= 0 || strIndex(src, `"""`) >= 0 ||
 		strIndexByte(src, '\'') >= 0 {
 		return dst, false
@@ -1753,9 +1754,10 @@ func lineFSharp(dst []Span, src string, maxEmit int) ([]Span, bool) {
 				}
 				j++
 			}
-			if j < n {
-				j++
+			if j >= n {
+				return orig, false
 			}
+			j++
 			dst = emitCold(dst, i, j, String, maxEmit)
 			i = j
 			continue

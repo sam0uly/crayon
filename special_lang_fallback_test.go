@@ -114,3 +114,62 @@ func TestRubyQuotedHeredocFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestFSharpUnclosedStringFallback(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  [][]Span
+		info  []StateInfo
+	}{
+		{
+			name:  "continuation",
+			lines: []string{`let s = "hello\`, `world"`, `let t = 1`},
+			want: [][]Span{
+				{{0, 3, Keyword}, {6, 7, Operator}, {8, 15, String}},
+				{{0, 6, String}},
+				{{0, 3, Keyword}, {4, 5, Function}, {6, 7, Operator}, {8, 9, Number}},
+			},
+			info: []StateInfo{{String: true, Quote: '"', OpenDelimiters: 1}, {}, {}},
+		},
+		{
+			name:  "internal escape",
+			lines: []string{`let s = "a\nb\`, `world"`, `let t = 1`},
+			want: [][]Span{
+				{{0, 3, Keyword}, {6, 7, Operator}, {8, 10, String}, {10, 12, Escape}, {12, 14, String}},
+				{{0, 6, String}},
+				{{0, 3, Keyword}, {4, 5, Function}, {6, 7, Operator}, {8, 9, Number}},
+			},
+			info: []StateInfo{{String: true, Quote: '"', OpenDelimiters: 1}, {}, {}},
+		},
+		{
+			name:  "closed control",
+			lines: []string{`let s = "hello"`, `let s = "@"`},
+			want: [][]Span{
+				{{0, 3, Keyword}, {4, 5, Function}, {6, 7, Operator}, {8, 15, String}},
+				{{0, 3, Keyword}, {4, 5, Function}, {6, 7, Operator}, {8, 11, String}},
+			},
+			info: []StateInfo{{}, {}},
+		},
+	}
+	prefix := Span{Start: 1000, End: 1001, Class: Doc}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(fsharpLang)
+			for i, line := range tc.lines {
+				dst := make([]Span, 1, 128)
+				dst[0] = prefix
+				got := s.ScanLine(dst, line)
+				want := append([]Span{prefix}, tc.want[i]...)
+				if len(got) == 0 || got[0] != prefix || !slices.Equal(got, want) {
+					t.Fatalf("line %d: spans = %v, want prefix-first %v", i+1, got, want)
+				}
+				gotInfo, wantInfo := s.StateInfo(), tc.info[i]
+				if gotInfo.String != wantInfo.String || gotInfo.Quote != wantInfo.Quote ||
+					gotInfo.OpenDelimiters != wantInfo.OpenDelimiters {
+					t.Fatalf("line %d: state = %+v, want %+v", i+1, gotInfo, wantInfo)
+				}
+			}
+		})
+	}
+}
