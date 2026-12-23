@@ -80,14 +80,16 @@ func (s *Scanner) StateInfo() StateInfo {
 	if s == nil {
 		return StateInfo{}
 	}
+	lang := s.lang
 	activeState := s.st
 	activeHD := s.hd
 	if s.in.depth > 0 {
 		f := &s.in.frames[int(s.in.depth)-1]
+		lang = f.lang
 		activeState = f.state
 		activeHD = f.hd
 	}
-	return newStateInfo(s.lang, activeState, s.st, activeHD, s.hd, &s.in, s.degraded)
+	return newStateInfo(lang, activeState, s.st, activeHD, s.hd, &s.in, s.degraded)
 }
 
 // StateInfo returns a readable snapshot of the state captured by c. The zero
@@ -97,14 +99,16 @@ func (c Cursor) StateInfo() StateInfo {
 		return StateInfo{}
 	}
 	in := c.embed
+	lang := c.lang
 	activeState := c.state
 	activeHD := c.hd
 	if in.depth > 0 {
 		f := &in.frames[int(in.depth)-1]
+		lang = f.lang
 		activeState = f.state
 		activeHD = f.hd
 	}
-	return newStateInfo(c.lang, activeState, c.state, activeHD, c.hd, &in, c.degraded)
+	return newStateInfo(lang, activeState, c.state, activeHD, c.hd, &in, c.degraded)
 }
 
 func newStateInfo(lang *Language, active, host scanState, activeHD, hostHD *heredocSet, in *embedStack, degraded bool) StateInfo {
