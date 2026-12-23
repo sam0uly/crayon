@@ -229,6 +229,7 @@ func (s *Scanner) ScanLine(dst []Span, line string) []Span {
 				dst, lst, embedded = s.lang.lineMarkup(dst, line, s.st, s.maxEmit())
 				if embedded && s.embed == embHtml {
 					dst, s.st = s.scan(origDst, line, s.st, &s.in, &s.hd, &s.seenHost)
+					s.updateDegraded(&s.degraded, s.st, &s.in, s.hd)
 					return dst
 				}
 				if !s.seenHost && !isBlankLine(line) {

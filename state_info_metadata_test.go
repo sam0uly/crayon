@@ -110,3 +110,31 @@ func TestStateInfoMetadataDegradedParity(t *testing.T) {
 		})
 	}
 }
+
+func TestStateInfoMetadataHTMLEmbedDegradation(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  bool
+	}{
+		{name: "saturated opener", lines: []string{"<script>const s = `${" + strings.Repeat("{", 32), "} `;"}, want: true},
+		{name: "ordinary opener control", lines: []string{"<script>const s = `ok`", "const n = 1"}, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fast, general := NewScanner(htmlLang), NewScanner(htmlLang)
+			for i, line := range tc.lines {
+				fast.SkipLine(line)
+				_, general.st = general.scan(nil, line, general.st, &general.in, &general.hd, &general.seenHost)
+				general.updateDegraded(&general.degraded, general.st, &general.in, general.hd)
+				gotFast, gotGeneral := fast.StateInfo(), general.StateInfo()
+				if fast.degraded != tc.want || general.degraded != tc.want || gotFast.Degraded != tc.want || gotGeneral.Degraded != tc.want {
+					t.Errorf("line %d: degraded fast/general = %v/%v, StateInfo = %v/%v, want %v", i+1, fast.degraded, general.degraded, gotFast.Degraded, gotGeneral.Degraded, tc.want)
+				}
+				if gotFast.Degraded != fast.Cursor().Degraded() || !reflect.DeepEqual(gotFast, gotGeneral) {
+					t.Errorf("line %d: fast StateInfo = %+v, cursor degraded = %v, general = %+v", i+1, gotFast, fast.Cursor().Degraded(), gotGeneral)
+				}
+			}
+		})
+	}
+}
