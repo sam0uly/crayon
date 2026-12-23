@@ -120,7 +120,7 @@ func (b *Builder) Old(src string, line int) {
 	b.unsync()
 	b.idx.diverge()
 	b.buf = b.old.ScanLine(b.buf[:0], src)
-	b.idx.old.Set(line, b.emit())
+	b.idx.old.Set(line, b.emit(src))
 }
 
 // New tokenizes one new-side line of src (without diff sign prefix) at the
@@ -132,7 +132,7 @@ func (b *Builder) New(src string, line int) {
 	b.unsync()
 	b.idx.diverge()
 	b.buf = b.new.ScanLine(b.buf[:0], src)
-	b.idx.new.Set(line, b.emit())
+	b.idx.new.Set(line, b.emit(src))
 }
 
 // Context tokenizes one unchanged line belonging to both sides, sharing a
@@ -146,7 +146,7 @@ func (b *Builder) Context(src string, oldLine, newLine int) {
 	}
 	if b.synced {
 		b.buf = b.old.ScanLine(b.buf[:0], src)
-		entry := b.emit()
+		entry := b.emit(src)
 		if !b.idx.diverged && oldLine == newLine {
 			b.idx.old.Set(oldLine, entry)
 			return
@@ -158,9 +158,9 @@ func (b *Builder) Context(src string, oldLine, newLine int) {
 	}
 	b.idx.diverge()
 	b.buf = b.old.ScanLine(b.buf[:0], src)
-	b.idx.old.Set(oldLine, b.emit())
+	b.idx.old.Set(oldLine, b.emit(src))
 	b.buf = b.new.ScanLine(b.buf[:0], src)
-	b.idx.new.Set(newLine, b.emit())
+	b.idx.new.Set(newLine, b.emit(src))
 }
 
 // Reset clears both sides' scanner state, open embedded regions, and open
@@ -233,7 +233,7 @@ func (b *Builder) SkipContext(src string) {
 	b.new.SkipLine(src)
 }
 
-func (b *Builder) emit() uint64 {
+func (b *Builder) emit(src string) uint64 {
 	if len(b.buf) == 0 {
 		return 0
 	}
@@ -244,8 +244,14 @@ func (b *Builder) emit() uint64 {
 			if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
 				continue
 			}
-			n := int(min(s.End, slab.TokenMax) - s.Start)
-			need += (n + slab.TokenMaxLen - 1) / slab.TokenMaxLen
+			end := int(min(s.End, slab.TokenMax))
+			if end == slab.TokenMax {
+				end = slab.AlignRuneBoundary(src, end)
+			}
+			if end <= int(s.Start) {
+				continue
+			}
+			need += slab.MaxChunks(end - int(s.Start))
 		}
 		if need == 0 {
 			return 0
@@ -259,14 +265,16 @@ func (b *Builder) emit() uint64 {
 		if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
 			continue
 		}
-		end := min(s.End, slab.TokenMax)
-		for pos := s.Start; pos < end && cnt < need; {
-			n := min(end-pos, slab.TokenMaxLen)
-			dst[cnt] = crayon.Token(uint32(pos)<<(slab.TokenLenBits+slab.TokenClassBits) |
-				uint32(n-1)<<slab.TokenClassBits |
-				uint32(s.Class)&slab.TokenClassMask)
+		start := int(s.Start)
+		end := int(min(s.End, slab.TokenMax))
+		if end == slab.TokenMax {
+			end = slab.AlignRuneBoundary(src, end)
+		}
+		for pos := start; pos < end && cnt < need; {
+			next := slab.ChunkEnd(src, pos, end)
+			dst[cnt] = crayon.Token(slab.PackWord(pos, next-pos, uint8(s.Class)))
 			cnt++
-			pos += n
+			pos = next
 		}
 		if cnt == need {
 			break
