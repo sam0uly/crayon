@@ -393,6 +393,30 @@ func TestEncodeLSPNilEmptyErrorsAndScanner(t *testing.T) {
 	}
 }
 
+func TestEncodeLSPLoneTrailingCR(t *testing.T) {
+	goLang := crayon.Lookup("go")
+	legend := semantic.DefaultLegend()
+	comment := slices.Index(legend.TokenTypes, "comment")
+	for _, tc := range []struct {
+		name, src string
+		want      []int
+	}{
+		{"lone CR", "// hi\r", []int{0, 0, 6, comment, 0}},
+		{"CRLF and lone CR", "// a\r\n// b\r", []int{0, 0, 4, comment, 0, 1, 0, 5, comment, 0}},
+		{"CRLF control", "// hi\r\n", []int{0, 0, 5, comment, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := semantic.EncodeLSP(goLang, tc.src, legend)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("tokens = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestThemeHelpers(t *testing.T) {
 	if got := semantic.RoleForClass(crayon.Keyword); got != crayon.Keyword {
 		t.Fatalf("RoleForClass(Keyword) = %v", got)

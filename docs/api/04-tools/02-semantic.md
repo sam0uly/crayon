@@ -109,7 +109,7 @@ Start columns and lengths are UTF-16 code units: BMP runes count 1 and runes at 
 
 ## EncodeLSP
 
-`EncodeLSP(lang *crayon.Language, src string, legend Legend) ([]int, error)` always validates the legend first through `NewEncoder`, so an invalid legend returns `nil, err` even when `lang` is nil or `src` is empty. After validation, a nil language or empty source returns `[]int{}` and a nil error; otherwise it creates a `crayon.Scanner`, walks lines split on LF with a trailing `\r` stripped per line and 0-based line numbers, passes scanner spans to `Encoder.AddLine`, and returns a copy of the delta tuples.
+`EncodeLSP(lang *crayon.Language, src string, legend Legend) ([]int, error)` always validates the legend first through `NewEncoder`, so an invalid legend returns `nil, err` even when `lang` is nil or `src` is empty. After validation, a nil language or empty source returns `[]int{}` and a nil error; otherwise it creates a `crayon.Scanner` and walks lines split on LF with 0-based line numbers. A trailing `\r` is stripped only when paired with LF (CRLF); an unterminated final line retains a lone trailing `\r`. Scanner spans are passed to `Encoder.AddLine`, and `EncodeLSP` returns a copy of the delta tuples.
 
 A trailing LF does not create an extra empty final line, while internal blank lines are still scanned and advance line numbers and a source with no trailing newline encodes its final line normally. To decode, step `i` by 5 and read `deltaLine`, `deltaStart`, `length`, `tokenType`, and `tokenModifiers`; standard LSP accumulation is `line += deltaLine`, and if `deltaLine == 0` then `start += deltaStart`, else `start = deltaStart`.
 

@@ -361,13 +361,13 @@ func EncodeLSP(lang *crayon.Language, src string, legend Legend) ([]int, error) 
 		nl := strings.IndexByte(src[pos:], '\n')
 		var rawLine string
 		if nl >= 0 {
-			rawLine = src[pos : pos+nl]
+			rawLine = strings.TrimSuffix(src[pos:pos+nl], "\r")
 			pos += nl + 1
 		} else {
 			rawLine = src[pos:]
 			pos = len(src)
 		}
-		line := strings.TrimSuffix(rawLine, "\r")
+		line := rawLine
 		spans = scanner.ScanLine(spans[:0], line)
 		if err := enc.AddLine(lineNo, line, spans); err != nil {
 			return nil, err
