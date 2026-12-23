@@ -1,6 +1,10 @@
 package crayon
 
-import "testing"
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func TestStateInfoMetadataActiveFrameLanguage(t *testing.T) {
 	tests := []struct {
@@ -78,6 +82,30 @@ func TestStateInfoMetadataRawBlockDelimiters(t *testing.T) {
 			s.SkipLine(tc.line)
 			if got := s.StateInfo().OpenDelimiters; got != tc.want {
 				t.Errorf("OpenDelimiters = %d, want %d; state = %+v", got, tc.want, s.StateInfo())
+			}
+		})
+	}
+}
+
+func TestStateInfoMetadataDegradedParity(t *testing.T) {
+	tests := []struct {
+		name, fence string
+		want        bool
+	}{
+		{name: "oversized fence", fence: strings.Repeat("`", 65536) + "go", want: true},
+		{name: "normal fence control", fence: "```go", want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(markdownLang)
+			s.SkipLine(tc.fence)
+			cursor := s.Cursor()
+			got, want := s.StateInfo(), cursor.StateInfo()
+			if got.Degraded != tc.want || got.Degraded != cursor.Degraded() {
+				t.Errorf("Degraded = %v, cursor = %v, want %v", got.Degraded, cursor.Degraded(), tc.want)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("Scanner StateInfo = %+v, Cursor StateInfo = %+v", got, want)
 			}
 		})
 	}

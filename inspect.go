@@ -89,7 +89,7 @@ func (s *Scanner) StateInfo() StateInfo {
 		activeState = f.state
 		activeHD = f.hd
 	}
-	return newStateInfo(lang, activeState, s.st, activeHD, s.hd, &s.in, s.degraded)
+	return newStateInfo(lang, activeState, s.st, activeHD, s.hd, &s.in, s.degraded || s.sideIsSaturated(s.st, &s.in, s.hd))
 }
 
 // StateInfo returns a readable snapshot of the state captured by c. The zero
