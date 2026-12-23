@@ -244,6 +244,51 @@ func TestCursorPreservesDelimiterHistory(t *testing.T) {
 	})
 }
 
+func TestEqualStateAndCursorDelimiterHistory(t *testing.T) {
+	forward := make([]int, 31)
+	different := make([]int, 31)
+	reverse := make([]int, 31)
+	for i := range 31 {
+		forward[i] = i
+		different[i] = i + 100
+		reverse[i] = 30 - i
+	}
+	scan := func(order []int) *Scanner {
+		s := NewScanner(cppLang)
+		s.ScanLine(nil, "int x;")
+		for _, i := range order {
+			s.ScanLine(nil, fmt.Sprintf(`const char *s = R"D%d(unterminated`, i))
+			s.ScanLine(nil, fmt.Sprintf(`)D%d";`, i))
+		}
+		return s
+	}
+	tests := []struct {
+		name string
+		a, b []int
+		want bool
+	}{
+		{name: "31 closed versus zero", a: forward, want: false},
+		{name: "same count different set", a: forward, b: different, want: false},
+		{name: "same set different order control", a: forward, b: reverse, want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			a, b := scan(test.a), scan(test.b)
+			if got := a.Cursor().Equal(b.Cursor()); got != test.want {
+				t.Errorf("Cursor.Equal = %v, want %v", got, test.want)
+			}
+			if got := a.EqualState(b); got != test.want {
+				t.Errorf("EqualState = %v, want %v", got, test.want)
+			}
+			if test.want {
+				if allocs := testing.AllocsPerRun(100, func() { _ = a.EqualState(b) }); allocs != 0 {
+					t.Fatalf("EqualState allocated %v times per comparison", allocs)
+				}
+			}
+		})
+	}
+}
+
 func TestCursorAuxiliaryOverflowPreservation(t *testing.T) {
 	s := NewScanner(goLang)
 	s.hd = &heredocSet{overflow: true}

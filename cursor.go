@@ -23,6 +23,25 @@ type delimHistory struct {
 	overflow bool
 }
 
+func delimHistoryEqual(a, b *delimHistory) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.overflow == b.overflow && slices.Equal(a.entries, b.entries)
+}
+
+func delimSetEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, delim := range a {
+		if !slices.Contains(b, delim) {
+			return false
+		}
+	}
+	return true
+}
+
 // Language returns the [Language] c was captured for, or nil for the zero
 // [Cursor].
 func (c Cursor) Language() *Language {
@@ -44,6 +63,7 @@ func (c Cursor) Equal(other Cursor) bool {
 	return c.state == other.state &&
 		c.seenHost == other.seenHost &&
 		c.delim == other.delim &&
+		delimHistoryEqual(c.history, other.history) &&
 		heredocSetEqual(c.hd, other.hd) &&
 		embedStackEqual(&c.embed, &other.embed)
 }
@@ -58,13 +78,15 @@ func (s *Scanner) EqualState(other *Scanner) bool {
 	if s.degraded || other.degraded || s.lang != other.lang {
 		return false
 	}
+	if len(s.dels) > 31 || len(other.dels) > 31 || !delimSetEqual(s.dels, other.dels) {
+		return false
+	}
 	if s.st == other.st && s.seenHost == other.seenHost &&
 		!s.st.raw() && !s.st.inHeredoc() &&
 		s.in.depth == 0 && other.in.depth == 0 &&
 		!s.in.overflow && !other.in.overflow &&
 		(s.hd == nil || s.hd.n == 0 && !s.hd.overflow) &&
 		(other.hd == nil || other.hd.n == 0 && !other.hd.overflow) &&
-		len(s.dels) <= 31 && len(other.dels) <= 31 &&
 		!stateIsSaturated(s.st) {
 		return true
 	}
