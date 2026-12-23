@@ -97,7 +97,7 @@ func (b *IndexBuilder) Add(src string, line int) {
 	if line <= 0 || line > slab.MaxLine {
 		return
 	}
-	b.idx.side.Set(line, emitSpans(&b.idx.store, b.buf))
+	b.idx.side.Set(line, emitSpans(&b.idx.store, src, b.buf))
 }
 
 // Skip advances scanner state across src without emitting or storing tokens.
@@ -173,7 +173,7 @@ func (b *IndexBuilder) Build() *Index {
 	return b.idx
 }
 
-func emitSpans(store *slab.Store[Token], buf []Span) uint64 {
+func emitSpans(store *slab.Store[Token], src string, buf []Span) uint64 {
 	if len(buf) == 0 {
 		return 0
 	}
@@ -184,8 +184,14 @@ func emitSpans(store *slab.Store[Token], buf []Span) uint64 {
 			if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
 				continue
 			}
-			n := int(min(s.End, slab.TokenMax) - s.Start)
-			need += (n + slab.TokenMaxLen - 1) / slab.TokenMaxLen
+			end := int(min(s.End, slab.TokenMax))
+			if end == slab.TokenMax {
+				end = slab.AlignRuneBoundary(src, end)
+			}
+			if end <= int(s.Start) {
+				continue
+			}
+			need += slab.MaxChunks(end - int(s.Start))
 		}
 		if need == 0 {
 			return 0
@@ -199,14 +205,16 @@ func emitSpans(store *slab.Store[Token], buf []Span) uint64 {
 		if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
 			continue
 		}
-		end := min(s.End, slab.TokenMax)
-		for pos := s.Start; pos < end && cnt < need; {
-			n := min(end-pos, slab.TokenMaxLen)
-			dst[cnt] = Token(uint32(pos)<<(slab.TokenLenBits+slab.TokenClassBits) |
-				uint32(n-1)<<slab.TokenClassBits |
-				uint32(s.Class)&slab.TokenClassMask)
+		start := int(s.Start)
+		end := int(min(s.End, slab.TokenMax))
+		if end == slab.TokenMax {
+			end = slab.AlignRuneBoundary(src, end)
+		}
+		for pos := start; pos < end && cnt < need; {
+			next := slab.ChunkEnd(src, pos, end)
+			dst[cnt] = Token(slab.PackWord(pos, next-pos, uint8(s.Class)))
 			cnt++
-			pos += n
+			pos = next
 		}
 		if cnt == need {
 			break

@@ -1,0 +1,47 @@
+package slab
+
+import "unicode/utf8"
+
+// AlignRuneBoundary moves off back to the start of a valid UTF-8 rune that
+// straddles it. Malformed bytes leave off unchanged so callers always progress.
+func AlignRuneBoundary(src string, off int) int {
+	if off <= 0 || off >= len(src) || utf8.RuneStart(src[off]) {
+		return off
+	}
+	for i := max(0, off-(utf8.UTFMax-1)); i < off; i++ {
+		if !utf8.RuneStart(src[i]) {
+			continue
+		}
+		if _, size := utf8.DecodeRuneInString(src[i:]); size > 1 && off < i+size {
+			return i
+		}
+	}
+	return off
+}
+
+// ChunkEnd returns the next packed chunk boundary for src[start:end], backing
+// up to a rune boundary when the TokenMaxLen limit splits a valid rune.
+func ChunkEnd(src string, start, end int) int {
+	next := min(end, start+TokenMaxLen)
+	if next < end {
+		next = AlignRuneBoundary(src, next)
+	}
+	return next
+}
+
+// MaxChunks returns an upper bound on the chunks needed for n bytes after
+// rune alignment backs a chunk up by at most utf8.UTFMax-1 bytes.
+func MaxChunks(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	const minChunk = TokenMaxLen - (utf8.UTFMax - 1)
+	return (n + minChunk - 1) / minChunk
+}
+
+// PackWord encodes one packed token word from its byte range and class.
+func PackWord(start, n int, class uint8) uint32 {
+	return uint32(start)<<(TokenLenBits+TokenClassBits) |
+		uint32(n-1)<<TokenClassBits |
+		uint32(class)&TokenClassMask
+}
