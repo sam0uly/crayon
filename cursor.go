@@ -1,5 +1,7 @@
 package crayon
 
+import "slices"
+
 // A Cursor is an opaque, immutable scanner checkpoint at a line boundary.
 // Its zero value represents start-of-file state and is safe to copy by value.
 // Use [Scanner.Cursor] or [IndexBuilder.Cursor] to
@@ -12,6 +14,13 @@ type Cursor struct {
 	embed    embedStack
 	hd       *heredocSet
 	delim    [3]string // raw delimiter strings for host, embed[0], embed[1]
+	history  *delimHistory
+}
+
+// delimHistory is an immutable, sorted set of closed and active raw delimiters.
+type delimHistory struct {
+	entries  []string
+	overflow bool
 }
 
 // Language returns the [Language] c was captured for, or nil for the zero
@@ -159,9 +168,19 @@ func restoreCursorState(st scanState, delim string, dels *[]string) scanState {
 	return st
 }
 
+func (s *Scanner) snapshotDelimHistory() *delimHistory {
+	if len(s.dels) == 0 {
+		return nil
+	}
+	entries := slices.Clone(s.dels[:min(len(s.dels), 31)])
+	slices.Sort(entries)
+	return &delimHistory{entries: entries, overflow: len(s.dels) > 31}
+}
+
 func (s *Scanner) snapshotCursor(st scanState, seenHost, degraded bool, in *embedStack, hd *heredocSet) Cursor {
 	var c Cursor
 	c.lang = s.lang
+	c.history = s.snapshotDelimHistory()
 	c.degraded = degraded || s.sideIsSaturated(st, in, hd)
 	c.state, c.delim[0] = normalizeCursorState(st, &s.dels)
 	c.seenHost = seenHost
@@ -186,6 +205,13 @@ func (s *Scanner) restoreCursor(c Cursor, st *scanState, seenHost, degraded *boo
 		in.reset()
 		*degraded = true
 		return
+	}
+	if c.history != nil {
+		entries := c.history.entries[:min(len(c.history.entries), 31)]
+		s.dels = append(s.dels, entries...)
+		if c.history.overflow {
+			s.dels = append(s.dels, "")
+		}
 	}
 	*st = restoreCursorState(c.state, c.delim[0], &s.dels)
 	*seenHost = c.seenHost

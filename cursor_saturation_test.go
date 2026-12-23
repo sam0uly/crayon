@@ -2,6 +2,7 @@ package crayon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -174,6 +175,73 @@ func TestCursorDelimiterOverflowAndMissingLookup(t *testing.T) {
 			requireDegradedCursor(t, test.lang, test.name, s.Cursor())
 		})
 	}
+}
+
+func TestCursorPreservesDelimiterHistory(t *testing.T) {
+	tests := []struct {
+		name        string
+		lang        *Language
+		open, close string
+		bare        string
+	}{
+		{name: "C++", lang: cppLang, open: `const char *s = R"D%d(unterminated`, close: `)D%d";`, bare: `)"`},
+		{name: "SQL", lang: sqlLang, open: `$D%d$unterminated`, close: `$D%d$`, bare: `$$`},
+	}
+	for _, test := range tests {
+		for _, closer := range []struct{ name, line string }{{"bare", test.bare}, {"real", fmt.Sprintf(test.close, 31)}} {
+			t.Run(test.name+" "+closer.name, func(t *testing.T) {
+				original := NewScanner(test.lang)
+				for i := range 31 {
+					original.ScanLine(nil, fmt.Sprintf(test.open, i))
+					original.ScanLine(nil, fmt.Sprintf(test.close, i))
+				}
+				checkpoint := original.Cursor()
+				if checkpoint.Degraded() {
+					t.Fatal("31 closed delimiters unexpectedly degraded the checkpoint")
+				}
+				restored := NewScanner(test.lang)
+				restored.SetCursor(checkpoint)
+
+				open := fmt.Sprintf(test.open, 31)
+				gotOriginal := original.ScanLine(nil, open)
+				gotRestored := restored.ScanLine(nil, open)
+				if !slices.Equal(gotRestored, gotOriginal) {
+					t.Fatalf("32nd opener tokens = %v, original = %v", gotRestored, gotOriginal)
+				}
+				gotOriginal = original.ScanLine(nil, closer.line)
+				gotRestored = restored.ScanLine(nil, closer.line)
+				if !slices.Equal(gotRestored, gotOriginal) {
+					t.Fatalf("closer tokens = %v, original = %v", gotRestored, gotOriginal)
+				}
+				if !original.Cursor().Degraded() || !restored.Cursor().Degraded() {
+					t.Fatalf("32nd delimiter degradation = original %v, restored %v", original.Cursor().Degraded(), restored.Cursor().Degraded())
+				}
+			})
+		}
+	}
+
+	t.Run("repeated delimiter and Reset control", func(t *testing.T) {
+		s := NewScanner(cppLang)
+		for range 32 {
+			s.ScanLine(nil, fmt.Sprintf(tests[0].open, 0))
+			s.ScanLine(nil, fmt.Sprintf(tests[0].close, 0))
+		}
+		restored := NewScanner(cppLang)
+		restored.SetCursor(s.Cursor())
+		restored.ScanLine(nil, fmt.Sprintf(tests[0].open, 1))
+		if len(s.dels) != 1 || s.Cursor().Degraded() || restored.Cursor().Degraded() {
+			t.Fatalf("repeated delimiter left %d entries, original degraded = %v, restored degraded = %v", len(s.dels), s.Cursor().Degraded(), restored.Cursor().Degraded())
+		}
+		for i := range 31 {
+			s.ScanLine(nil, fmt.Sprintf(tests[0].open, i))
+			s.ScanLine(nil, fmt.Sprintf(tests[0].close, i))
+		}
+		s.ScanLine(nil, fmt.Sprintf(tests[0].open, 31))
+		s.Reset()
+		if len(s.dels) != 0 || s.Cursor().Degraded() {
+			t.Fatalf("Reset left %d delimiters, degraded = %v", len(s.dels), s.Cursor().Degraded())
+		}
+	})
 }
 
 func TestCursorAuxiliaryOverflowPreservation(t *testing.T) {
