@@ -92,6 +92,32 @@ func TestEdgeDetectAndDisambiguation(t *testing.T) {
 	}
 }
 
+func TestDetectContentDotPPInlineComments(t *testing.T) {
+	for _, tc := range []struct {
+		name, head string
+		want       *Language
+	}{
+		{"closed header comment", "header (* comment *)\n$message = 'hello'\n", puppetLang},
+		{"closed comment after blank line", "\nheader (* comment *)\n$message = 'hello'\n", puppetLang},
+		{"trailing code after close", "header\nheader (* comment *) $message = 'hello'\n", puppetLang},
+		{"multiple inline comments", "header\nheader (* one *) middle (* two *)\n$message = 'hello'\n", puppetLang},
+		{"phantom opener across comment", "header ((* c *)*)\n$message = 'hello'\n", puppetLang},
+		{"preceding close before unclosed open", "*) (* unclosed\n$message = 'hello'\n", pascalLang},
+		{"genuinely unclosed control", "header (* unclosed\n$message = 'hello'\n", pascalLang},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DetectContent("site.pp", tc.head); got != tc.want {
+				t.Errorf("DetectContent() = %s, want %s", name(got), name(tc.want))
+			}
+			if tc.name == "genuinely unclosed control" {
+				if got := DetectContent("site.pp", "=(* c *)>\nprogram Demo;\n"); got != pascalLang {
+					t.Errorf("token fusion control = %s, want pascal", name(got))
+				}
+			}
+		})
+	}
+}
+
 func TestEdgeCoreLexerAndTables(t *testing.T) {
 	t.Run("scanString continuation and trailing escaped quote", func(t *testing.T) {
 		l1, l2 := `s = f"hello \`, `{len(name)} {name}"`

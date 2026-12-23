@@ -464,10 +464,13 @@ func disambiguateDotPPContent(head string) *Language {
 		if strHasPrefix(strings.TrimLeft(line, " \t"), "(*") {
 			return pascalLang
 		}
-		if k := strIndex(line, "(*"); k >= 0 {
-			line = line[:k]
-			if !strContains(line, "*)") {
+		for k := strIndex(line, "(*"); k >= 0; k = strIndex(line, "(*") {
+			if closeRel := strIndex(line[k+2:], "*)"); closeRel >= 0 {
+				line = line[:k] + " " + line[k+2+closeRel+2:]
+			} else {
+				line = line[:k]
 				inBlock = true
+				break
 			}
 		}
 		if l := classifyDotPPLine(line); l != nil {
