@@ -379,10 +379,12 @@ func (s *Scanner) Reset() {
 }
 
 func splitLines(src string) []string {
-	trimmed := strings.TrimSuffix(src, "\n")
+	trimmed, hasTrailingNL := strings.CutSuffix(src, "\n")
 	lines := strings.Split(trimmed, "\n")
 	for i, line := range lines {
-		lines[i] = strings.TrimSuffix(line, "\r")
+		if i < len(lines)-1 || hasTrailingNL {
+			lines[i] = strings.TrimSuffix(line, "\r")
+		}
 	}
 	return lines
 }

@@ -167,6 +167,56 @@ func TestTokenize(t *testing.T) {
 	}
 }
 
+func TestTokenizeLoneTrailingCR(t *testing.T) {
+	lang := crayon.Lookup("go")
+	tests := []struct {
+		name string
+		src  string
+		want [][]crayon.Span
+	}{
+		{
+			name: "lone trailing CR",
+			src:  "// hi\r",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 6, Class: crayon.Comment}},
+			},
+		},
+		{
+			name: "mixed endings",
+			src:  "// a\r\n// b\r",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 4, Class: crayon.Comment}},
+				{{Start: 0, End: 5, Class: crayon.Comment}},
+			},
+		},
+		{
+			name: "CRLF empty-final control",
+			src:  "// a\r\n\r\n",
+			want: [][]crayon.Span{
+				{{Start: 0, End: 4, Class: crayon.Comment}},
+				nil,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := crayon.Tokenize(lang, tt.src)
+			if len(got) != len(tt.want) {
+				t.Errorf("Tokenize line count = %d, want %d", len(got), len(tt.want))
+			}
+			for line, want := range tt.want {
+				if line >= len(got) {
+					t.Errorf("Tokenize line %d is missing, want %v", line, want)
+					continue
+				}
+				if !slices.Equal(got[line], want) || (got[line] == nil) != (want == nil) {
+					t.Errorf("Tokenize line %d = %v, want %v", line, got[line], want)
+				}
+			}
+		})
+	}
+}
+
 func TestScannerAPI(t *testing.T) {
 	if crayon.NewScanner(nil) != nil {
 		t.Fatal("NewScanner(nil) returned non-nil")
