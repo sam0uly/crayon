@@ -61,3 +61,24 @@ func TestStateInfoMetadataRuleInterpolation(t *testing.T) {
 		})
 	}
 }
+
+func TestStateInfoMetadataRawBlockDelimiters(t *testing.T) {
+	tests := []struct {
+		name, line string
+		lang       *Language
+		want       int
+	}{
+		{name: "lua raw block", lang: luaLang, line: `--[=[`, want: 1},
+		{name: "asciidoc raw block", lang: asciidocLang, line: `////`, want: 1},
+		{name: "separate raw string and heredoc control", lang: shellLang, line: `cat <<EOF; echo $'open`, want: 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScanner(tc.lang)
+			s.SkipLine(tc.line)
+			if got := s.StateInfo().OpenDelimiters; got != tc.want {
+				t.Errorf("OpenDelimiters = %d, want %d; state = %+v", got, tc.want, s.StateInfo())
+			}
+		})
+	}
+}

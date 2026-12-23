@@ -193,7 +193,7 @@ func countOpenDelimiters(st scanState, hd *heredocSet) int {
 	if st.inBlock() || st.inBlockAlt() {
 		n++
 	}
-	if st.inString() || st.raw() {
+	if st.inString() || (st.raw() && !st.inBlock()) {
 		n++
 	}
 	if st.inHeredoc() || (hd != nil && hd.n > 0) {
