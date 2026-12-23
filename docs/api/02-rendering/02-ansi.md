@@ -63,11 +63,11 @@ The first call emits ANSI256-colored output with a `1 ` gutter; `NoColor` emits 
 
 ## Line and stream behavior
 
-Full-document formatting splits on `\n`, strips a trailing `\r` before scanning or rendering, and emits `\n` only where the source had a newline. CRLF normalizes to LF, an existing final newline is preserved, and no trailing newline is added; empty source returns immediately with no output even when line numbers are enabled. A writer error is returned on the first failed buffered write.
+Full-document formatting splits on `\n`, strips a trailing `\r` only when paired with that `\n` for scanning and rendering, and preserves original line endings: it emits `\r\n` for CRLF, `\n` for LF, and nothing when no LF follows. Mixed endings and empty final lines are preserved, and a lone trailing `\r` remains in the rendered line. Line endings are emitted after token and background SGR sequences, including the final reset; no trailing line ending is added. Empty source returns immediately with no output even when line numbers are enabled. A writer error is returned on the first failed buffered write.
 
 Line numbers are computed across the whole source before writing. The right-aligned gutter width spans from `StartLine` through the last line number, and the gutter style uses the theme `Comment` foreground plus `Faint`, padded to digit width plus one space; `StartLine` increments per rendered line. `FormatLine` and `FormatTokens` never add line numbers, so viewport callers can prepend their own gutter, and `NoColor` keeps plain unstyled numbers when `LineNumbers` is enabled.
 
-When `Background` is enabled, each line emits the theme foreground when set and the theme background when set, in that order, unless the profile is `NoColor`; if neither is set, no base SGR is emitted. Styled spans append `\x1b[0m` after their text and re-apply the enabled base colors so color does not leak, and each line with a base SGR ends with a reset. A nil `lang` leaves text unchanged without ANSI escaping, but line numbers, background, and newline normalization still apply.
+When `Background` is enabled, each line emits the theme foreground when set and the theme background when set, in that order, unless the profile is `NoColor`; if neither is set, no base SGR is emitted. Styled spans append `\x1b[0m` after their text and re-apply the enabled base colors so color does not leak, and each line with a base SGR ends with a reset. A nil `lang` leaves text unchanged without ANSI escaping, but line numbers, background, and line-ending preservation still apply.
 
 ## SGR construction and limits
 

@@ -273,7 +273,15 @@ func (f *Formatter) Format(w io.Writer, lang *crayon.Language, src string) error
 			rawLine = src[pos:]
 			pos = len(src)
 		}
-		line := strings.TrimSuffix(rawLine, "\r")
+		line := rawLine
+		lineEnding := ""
+		if hasNL {
+			lineEnding = "\n"
+			if strings.HasSuffix(rawLine, "\r") {
+				line = strings.TrimSuffix(rawLine, "\r")
+				lineEnding = "\r\n"
+			}
+		}
 
 		if f.lineNumbers {
 			out = appendLineNumber(out, lineNum, width, f.bgOpen, f.lineNumOpen, f.resetSeq)
@@ -291,9 +299,7 @@ func (f *Formatter) Format(w io.Writer, lang *crayon.Language, src string) error
 		if f.bgOpen != "" {
 			out = append(out, f.resetSeq...)
 		}
-		if hasNL {
-			out = append(out, '\n')
-		}
+		out = append(out, lineEnding...)
 		if len(out) >= 4096 {
 			if _, err := w.Write(out); err != nil {
 				return err

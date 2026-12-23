@@ -145,6 +145,34 @@ func TestFormatLineTokensAndNilSafety(t *testing.T) {
 	}
 }
 
+func TestFormatPreservesLineEndings(t *testing.T) {
+	tests := []struct {
+		name, src  string
+		background bool
+	}{
+		{"CRLF", "a\r\nb\r\n", true},
+		{"CRLF empty final", "a\r\n\r\n", false},
+		{"lone trailing CR", "// hi\r", false},
+		{"mixed endings", "a\r\nb\nc\r\nd\r", false},
+		{"LF control", "a\nb\n", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := crayon.Lookup("go")
+			got := ansi.New(ansi.Options{Profile: ansi.NoColor}).FormatString(lang, tc.src)
+			if got != tc.src {
+				t.Errorf("NoColor output = %q, want %q", got, tc.src)
+			}
+			if tc.background {
+				got = ansi.New(ansi.Options{Background: true}).FormatString(lang, tc.src)
+				if !strings.Contains(got, "\x1b[0m\r\n") {
+					t.Errorf("background output = %q, want reset followed by CRLF", got)
+				}
+			}
+		})
+	}
+}
+
 func TestConcurrentFormatting(t *testing.T) {
 	f := ansi.New(ansi.Options{Theme: theme.TokyoNight, LineNumbers: true})
 	lang := crayon.Lookup("go")
