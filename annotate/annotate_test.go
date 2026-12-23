@@ -244,6 +244,36 @@ func TestRenderHTMLMarkupEscapingAndOptions(t *testing.T) {
 	}
 }
 
+func TestRenderPreservesLineEndings(t *testing.T) {
+	tests := []struct {
+		name, src, wantHTML string
+		overlays            []annotate.Overlay
+	}{
+		{name: "CRLF", src: "ab\r\ncd\r\n", wantHTML: "ab\r\ncd\r\n"},
+		{name: "CRLF empty final line", src: "a\r\n\r\n", wantHTML: "a\r\n\r\n"},
+		{name: "mixed endings", src: "a\r\nb\nc\r\nd\r", wantHTML: "a\r\nb\nc\r\nd\r"},
+		{
+			name: "lone trailing CR", src: "ab\r",
+			overlays: []annotate.Overlay{{Start: 2, End: 3, Kind: annotate.Prose}},
+			wantHTML: `ab<span class="crayon-prose"><span style="font-style:italic;">` + "\r" + `</span></span>`,
+		},
+		{name: "LF control", src: "ab\ncd\n", wantHTML: "ab\ncd\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := len(annotate.Resolve(test.src, test.overlays)); got != len(test.overlays) {
+				t.Errorf("Resolve returned %d annotations, want %d", got, len(test.overlays))
+			}
+			if got := annotate.New(annotate.Options{NoColor: true}).RenderANSI(nil, test.src, test.overlays); got != test.src {
+				t.Errorf("NoColor ANSI = %q, want %q", got, test.src)
+			}
+			if got := annotate.RenderHTML(nil, test.src, nil, test.overlays); got != test.wantHTML {
+				t.Errorf("HTML = %q, want %q", got, test.wantHTML)
+			}
+		})
+	}
+}
+
 func TestDocumentAndRendererSideChannels(t *testing.T) {
 	src := "x := 1\nprintln(x)\n"
 	overlays := []annotate.Overlay{

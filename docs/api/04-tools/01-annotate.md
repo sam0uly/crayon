@@ -84,7 +84,7 @@ Invalid kinds stringify as `"Unknown"`, and `Kind.Layer()` maps them to `Layer(2
 | --- | --- | --- | --- |
 | `Theme` | `*theme.Theme` | `theme.Default` | Palette; nil selects the default. |
 | `Standalone` | `bool` | `false` | Wraps HTML output in `<pre><code>...</code></pre>`; no effect on ANSI. |
-| `NoColor` | `bool` | `false` | Disables all ANSI escapes including hyperlinks; source still undergoes line splitting and normalization. |
+| `NoColor` | `bool` | `false` | Disables all ANSI escapes including hyperlinks; original source line endings are preserved. |
 
 Package `RenderANSI`, `RenderHTML`, `Resolve`, and `Annotations` are stateless and concurrent-safe. `RenderANSI` and `RenderHTML` package functions build a renderer with `Options{Theme: th}` and use `theme.Default` when `th` is nil.
 
@@ -102,7 +102,7 @@ Package `RenderANSI`, `RenderHTML`, `Resolve`, and `Annotations` are stateless a
 
 ### Lines and clipping
 
-Source is split on `\n`, and a trailing `\r` per line is stripped before scanning and emission. Newlines emit `\n` so CRLF becomes LF, and a final line without a newline is emitted without one.
+Source is split on `\n`, with a preceding `\r` included in a CRLF ending rather than line content. Each line's original ending (`""`, `"\n"`, or `"\r\n"`) is emitted unchanged and undecorated; a lone trailing `\r` remains in line content and can be overlaid.
 
 Overlays are clipped to the source once and then intersected per line. A multi-line overlay decorates each line’s overlapping text segments separately and never decorates the newline byte itself. Lines are partitioned into style segments at token-span boundaries, clipped overlay boundaries, and line ends, so an overlay spanning differently styled tokens can produce multiple adjacent wrappers or OSC 8 sequences on one line.
 
@@ -120,7 +120,7 @@ Styled segments emit SGR in order: bold `1`, faint `2`, italic `3`, underline `4
 
 Links emit `\x1b]8;;URL\x1b\\` to open, then SGR if styled, text, SGR reset if styled, and `\x1b]8;;\x1b\\` to close. URLs are sanitized by dropping ASCII control characters below `0x20` and `0x7f`, and an empty sanitized URL emits no hyperlink.
 
-`NoColor` emits only normalized line text and `\n` newlines, disabling SGR and OSC 8; it still strips trailing `\r` and normalizes CRLF to LF, so it is not a byte-for-byte raw source copy. ANSI does not surface `Severity.Message`, `Prose.Text`, or diagnostic class names, so use `Resolve`, `Annotations`, or HTML for those details; diagnostics and links add underline, and prose adds italic.
+`NoColor` emits only source text with original line endings preserved, disabling SGR and OSC 8; CRLF, LF, and a lone trailing `\r` are retained, so it is a byte-for-byte raw source copy. ANSI does not surface `Severity.Message`, `Prose.Text`, or diagnostic class names, so use `Resolve`, `Annotations`, or HTML for those details; diagnostics and links add underline, and prose adds italic.
 
 ### HTML output
 

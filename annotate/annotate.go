@@ -304,26 +304,28 @@ type lineOverlay struct {
 }
 
 // splitLines walks src and calls visit with each line's byte range, line text
-// without its trailing newline or carriage return, and whether a newline
-// followed. Offsets are relative to the original src.
-func splitLines(src string, visit func(start, end int, line string, hasNL bool)) {
+// without its trailing line ending, and the original ending. Offsets are
+// relative to the original src.
+func splitLines(src string, visit func(start, end int, line, eol string)) {
 	pos := 0
 	for pos < len(src) {
 		nl := strings.IndexByte(src[pos:], '\n')
 		var rawEnd, next int
-		hasNL := nl >= 0
-		if hasNL {
+		eol := ""
+		if nl >= 0 {
 			rawEnd = pos + nl
 			next = rawEnd + 1
+			eol = "\n"
 		} else {
 			rawEnd = len(src)
 			next = len(src)
 		}
 		contentEnd := rawEnd
-		if contentEnd > pos && src[contentEnd-1] == '\r' {
+		if eol != "" && contentEnd > pos && src[contentEnd-1] == '\r' {
 			contentEnd--
+			eol = "\r\n"
 		}
-		visit(pos, contentEnd, src[pos:contentEnd], hasNL)
+		visit(pos, contentEnd, src[pos:contentEnd], eol)
 		pos = next
 	}
 }

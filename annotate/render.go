@@ -138,7 +138,7 @@ func renderANSI(r *Renderer, lang *crayon.Language, src string, overlays []Overl
 	var out []byte
 	out = make([]byte, 0, len(src)+len(src)/4)
 	var spans []crayon.Span
-	splitLines(src, func(start, end int, line string, hasNL bool) {
+	splitLines(src, func(start, end int, line, eol string) {
 		if scanner != nil {
 			spans = scanner.ScanLine(spans[:0], line)
 		} else {
@@ -146,9 +146,7 @@ func renderANSI(r *Renderer, lang *crayon.Language, src string, overlays []Overl
 		}
 		local := lineOverlays(resolved, start, end)
 		out = appendANSILine(out, r, line, spans, local)
-		if hasNL {
-			out = append(out, '\n')
-		}
+		out = append(out, eol...)
 	})
 	return string(out)
 }
@@ -279,7 +277,7 @@ func renderHTML(r *Renderer, lang *crayon.Language, src string, overlays []Overl
 		out = append(out, "<pre><code>"...)
 	}
 	var spans []crayon.Span
-	splitLines(src, func(start, end int, line string, hasNL bool) {
+	splitLines(src, func(start, end int, line, eol string) {
 		if scanner != nil {
 			spans = scanner.ScanLine(spans[:0], line)
 		} else {
@@ -287,9 +285,7 @@ func renderHTML(r *Renderer, lang *crayon.Language, src string, overlays []Overl
 		}
 		local := lineOverlays(resolved, start, end)
 		out = appendHTMLLine(out, r, line, spans, local)
-		if hasNL {
-			out = append(out, '\n')
-		}
+		out = append(out, eol...)
 	})
 	if r.standalone {
 		out = append(out, "</code></pre>"...)
