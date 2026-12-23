@@ -54,6 +54,27 @@ func TestAnalyzeMarkdown(t *testing.T) {
 	}
 }
 
+func TestAnalyzeLoneTrailingCR(t *testing.T) {
+	lang := crayon.Detect("notes.md", "")
+	section := []Region{{StartLine: 0, EndLine: 1, Kind: RegionSection}}
+	tests := []struct {
+		name string
+		src  string
+		want []Region
+	}{
+		{name: "lone CR after LF", src: "# A\n#\r", want: section},
+		{name: "lone CR after CRLF", src: "# A\r\n#\r", want: section},
+		{name: "CRLF control", src: "# A\r\n#\r\n", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Analyze(lang, tt.src); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Analyze = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAnalyzeNoPanicNilEmptyAndMalformed(t *testing.T) {
 	lang := crayon.Detect("main.go", "")
 	if got := Analyze(nil, "func f() {}"); got != nil {
