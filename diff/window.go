@@ -129,24 +129,41 @@ func (c *tokenCache) clear() {
 
 // packSpansTokens encodes scanner spans as packed [crayon.Token] values using
 // the same limits as [Builder].
-func packSpansTokens(spans []crayon.Span) []crayon.Token {
+func packSpansTokens(src string, spans []crayon.Span) []crayon.Token {
 	if len(spans) == 0 {
 		return nil
 	}
-	out := make([]crayon.Token, 0, len(spans))
+	need := len(spans)
+	if spans[len(spans)-1].End-spans[0].Start > slab.TokenMaxLen {
+		need = 0
+		for _, s := range spans {
+			if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
+				continue
+			}
+			end := int(min(s.End, slab.TokenMax))
+			if end == slab.TokenMax {
+				end = slab.AlignRuneBoundary(src, end)
+			}
+			if end <= int(s.Start) {
+				continue
+			}
+			need += slab.MaxChunks(end - int(s.Start))
+		}
+	}
+	out := make([]crayon.Token, 0, need)
 	for _, s := range spans {
 		if s.Start < 0 || s.Start > slab.TokenMax || s.End <= s.Start {
 			continue
 		}
-		end := min(int(s.End), slab.TokenMax)
-		for pos := int(s.Start); pos < end; {
-			n := min(end-pos, slab.TokenMaxLen)
-			out = append(out, crayon.Token(
-				uint32(pos)<<(slab.TokenLenBits+slab.TokenClassBits)|
-					uint32(n-1)<<slab.TokenClassBits|
-					uint32(s.Class)&slab.TokenClassMask,
-			))
-			pos += n
+		start := int(s.Start)
+		end := int(min(s.End, slab.TokenMax))
+		if end == slab.TokenMax {
+			end = slab.AlignRuneBoundary(src, end)
+		}
+		for pos := start; pos < end; {
+			next := slab.ChunkEnd(src, pos, end)
+			out = append(out, crayon.Token(slab.PackWord(pos, next-pos, uint8(s.Class))))
+			pos = next
 		}
 	}
 	if len(out) == 0 {
@@ -245,7 +262,7 @@ func (w *WindowIndex) buildWindow(start int) [][]crayon.Token {
 	var buf []crayon.Span
 	for i := start; i < end; i++ {
 		buf = sc.ScanLine(buf[:0], w.lines[i])
-		out[i-start] = packSpansTokens(buf)
+		out[i-start] = packSpansTokens(w.lines[i], buf)
 		w.tokenized++
 	}
 	if end < len(w.lines) {
@@ -425,7 +442,7 @@ func (h *HunkIndex) buildChunk(hunk LineRange, start, end int) [][]crayon.Token 
 	var buf []crayon.Span
 	for i := start; i < end; i++ {
 		buf = sc.ScanLine(buf[:0], h.lines[i])
-		out[i-start] = packSpansTokens(buf)
+		out[i-start] = packSpansTokens(h.lines[i], buf)
 		h.tokenized++
 	}
 	if end < len(h.lines) {

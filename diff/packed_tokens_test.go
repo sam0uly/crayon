@@ -63,3 +63,49 @@ func TestBuilderUTF8PackBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestLazyIndexesUTF8PackBoundaries(t *testing.T) {
+	splitSrc := "//" + strings.Repeat("a", 8189) + "€tail"
+	splitWant := []crayon.Span{{Start: 0, End: 8191, Class: crayon.Comment}, {Start: 8191, End: 8198, Class: crayon.Comment}}
+	clampSrc := "//" + strings.Repeat("a", 16379) + "€x"
+	clampWant := []crayon.Span{{Start: 0, End: 8192, Class: crayon.Comment}, {Start: 8192, End: 16381, Class: crayon.Comment}}
+	tests := []struct {
+		name string
+		kind string
+		src  string
+		want []crayon.Span
+	}{
+		{name: "WindowIndex Euro split", kind: "WindowIndex", src: splitSrc, want: splitWant},
+		{name: "WindowIndex Euro clamp", kind: "WindowIndex", src: clampSrc, want: clampWant},
+		{name: "HunkIndex Euro split", kind: "HunkIndex", src: splitSrc, want: splitWant},
+		{name: "HunkIndex Euro clamp", kind: "HunkIndex", src: clampSrc, want: clampWant},
+		{
+			name: "ASCII control", kind: "WindowIndex",
+			src:  "//" + strings.Repeat("a", 8192),
+			want: []crayon.Span{{Start: 0, End: 8192, Class: crayon.Comment}, {Start: 8192, End: 8194, Class: crayon.Comment}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := crayon.Lookup("go")
+			var tokens []crayon.Token
+			switch tc.kind {
+			case "WindowIndex":
+				w := diff.NewWindowIndex(lang, []string{tc.src}, 1)
+				defer w.Close()
+				tokens = w.Line(1)
+			case "HunkIndex":
+				h := diff.NewHunkIndex(lang, []string{tc.src}, []diff.LineRange{{Start: 0, End: 1}}, 1)
+				defer h.Close()
+				tokens = h.Line(1)
+			}
+			got := make([]crayon.Span, len(tokens))
+			for i, token := range tokens {
+				got[i] = token.Span()
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("tokens = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
