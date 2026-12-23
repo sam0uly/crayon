@@ -336,6 +336,7 @@ func (s *Scanner) SetCursor(c Cursor) {
 	if s == nil {
 		return
 	}
+	clear(s.dels)
 	s.dels = s.dels[:0]
 	s.history = nil
 	s.restoreCursor(c, &s.st, &s.seenHost, &s.degraded, &s.in, &s.hd)
@@ -372,6 +373,7 @@ func (s *Scanner) Reset() {
 	if s.hd != nil && (s.hd.n != 0 || s.hd.used != 0 || s.hd.overflow) {
 		*s.hd = heredocSet{}
 	}
+	clear(s.dels)
 	s.dels = s.dels[:0]
 	s.history = nil
 }

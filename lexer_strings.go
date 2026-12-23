@@ -1,5 +1,7 @@
 package crayon
 
+import "strings"
+
 // stringBodyEnd returns the byte offset before the closing delimiter of a
 // closed string span [bodyStart, end).
 func stringBodyEnd(src string, bodyStart, end int, rule *stringRule, triple bool) int {
@@ -1481,7 +1483,7 @@ func addDelim(dels *[]string, d string) int {
 		}
 		return 0
 	}
-	*dels = append(*dels, d)
+	*dels = append(*dels, strings.Clone(d))
 	return len(*dels)
 }
 
