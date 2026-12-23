@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"samouly.fun/crayon"
 	"samouly.fun/crayon/theme"
@@ -402,6 +403,33 @@ func appendFormattedSpans(out []byte, line string, spans []crayon.Span, classOpe
 	for _, sp := range spans {
 		start := max(int(sp.Start), pos)
 		end := min(int(sp.End), n)
+		if end <= start {
+			continue
+		}
+		if start > 0 && start < n && !utf8.RuneStart(line[start]) {
+			off := start
+			for i := max(0, off-3); i < off; i++ {
+				if !utf8.RuneStart(line[i]) {
+					continue
+				}
+				if _, size := utf8.DecodeRuneInString(line[i:]); size > 1 && off < i+size {
+					start = i + size
+					break
+				}
+			}
+		}
+		if end > 0 && end < n && !utf8.RuneStart(line[end]) {
+			off := end
+			for i := max(0, off-3); i < off; i++ {
+				if !utf8.RuneStart(line[i]) {
+					continue
+				}
+				if _, size := utf8.DecodeRuneInString(line[i:]); size > 1 && off < i+size {
+					end = i
+					break
+				}
+			}
+		}
 		if end <= start {
 			continue
 		}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"samouly.fun/crayon"
 	"samouly.fun/crayon/format/ansi"
@@ -168,6 +169,41 @@ func TestFormatPreservesLineEndings(t *testing.T) {
 				if !strings.Contains(got, "\x1b[0m\r\n") {
 					t.Errorf("background output = %q, want reset followed by CRLF", got)
 				}
+			}
+		})
+	}
+}
+
+func TestFormatLineUTF8Clipping(t *testing.T) {
+	f := ansi.New(ansi.Options{Theme: theme.New(theme.Spec{
+		Styles: [crayon.ClassCount]theme.Style{crayon.Keyword: {Bold: true}},
+	})})
+	tests := []struct {
+		name  string
+		line  string
+		spans []crayon.Span
+		want  string
+	}{
+		{name: "two-byte mid-rune", line: "éx", spans: []crayon.Span{{Start: 0, End: 1, Class: crayon.Keyword}}, want: "éx"},
+		{name: "four-byte mid-rune", line: "😀x", spans: []crayon.Span{{Start: 1, End: 3, Class: crayon.Keyword}}, want: "😀x"},
+		{name: "adjacent spans split rune", line: "aébc", spans: []crayon.Span{{Start: 0, End: 2, Class: crayon.Keyword}, {Start: 2, End: 5, Class: crayon.Plain}}, want: "\x1b[1ma\x1b[0mébc"},
+		{name: "aligned rune and malformed control", line: "éa\x80", spans: []crayon.Span{{Start: 0, End: 2, Class: crayon.Keyword}, {Start: 2, End: 3, Class: crayon.Keyword}}, want: "\x1b[1mé\x1b[0m\x1b[1ma\x1b[0m\x80"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			if err := f.FormatLine(&out, tc.line, tc.spans); err != nil {
+				t.Fatal(err)
+			}
+			got := out.String()
+			if got != tc.want {
+				t.Errorf("output = %q, want %q", got, tc.want)
+			}
+			if utf8.ValidString(tc.line) && !utf8.ValidString(got) {
+				t.Errorf("output is invalid UTF-8: %q", got)
+			}
+			if !utf8.ValidString(tc.line) && !strings.HasSuffix(got, "\x80") {
+				t.Errorf("malformed byte not preserved: %q", got)
 			}
 		})
 	}

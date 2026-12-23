@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"samouly.fun/crayon"
 	"samouly.fun/crayon/format/html"
@@ -110,6 +111,39 @@ func TestFormatPreservesLineEndings(t *testing.T) {
 	standalone := html.New(html.Options{Standalone: true, Theme: &theme.Theme{}})
 	if got, want := standalone.FormatString(nil, src), "<pre><code>"+src+"</code></pre>"; got != want {
 		t.Errorf("standalone CRLF = %q, want %q", got, want)
+	}
+}
+
+func TestFormatLineUTF8Clipping(t *testing.T) {
+	f := html.New(html.Options{WithClasses: true})
+	tests := []struct {
+		name  string
+		line  string
+		spans []crayon.Span
+		want  string
+	}{
+		{name: "two-byte mid-rune", line: "éx", spans: []crayon.Span{{Start: 0, End: 1, Class: crayon.Keyword}}, want: "éx"},
+		{name: "four-byte mid-rune", line: "😀x", spans: []crayon.Span{{Start: 1, End: 3, Class: crayon.Keyword}}, want: "😀x"},
+		{name: "adjacent spans split rune", line: "aébc", spans: []crayon.Span{{Start: 0, End: 2, Class: crayon.Keyword}, {Start: 2, End: 5, Class: crayon.Plain}}, want: `<span class="crayon-kw">a</span>ébc`},
+		{name: "aligned rune and malformed control", line: "éa\x80", spans: []crayon.Span{{Start: 0, End: 2, Class: crayon.Keyword}, {Start: 2, End: 3, Class: crayon.Keyword}}, want: "<span class=\"crayon-kw\">é</span><span class=\"crayon-kw\">a</span>\x80"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			if err := f.FormatLine(&out, tc.line, tc.spans); err != nil {
+				t.Fatal(err)
+			}
+			got := out.String()
+			if got != tc.want {
+				t.Errorf("output = %q, want %q", got, tc.want)
+			}
+			if utf8.ValidString(tc.line) && !utf8.ValidString(got) {
+				t.Errorf("output is invalid UTF-8: %q", got)
+			}
+			if !utf8.ValidString(tc.line) && !strings.HasSuffix(got, "\x80") {
+				t.Errorf("malformed byte not preserved: %q", got)
+			}
+		})
 	}
 }
 
