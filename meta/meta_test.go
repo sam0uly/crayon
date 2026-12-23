@@ -77,6 +77,35 @@ func TestInspectGoLineLayersAndLookups(t *testing.T) {
 	}
 }
 
+func TestInspectLoneTrailingCR(t *testing.T) {
+	lang := crayon.Lookup("go")
+	tests := []struct {
+		name         string
+		src          string
+		wantSpans    []crayon.Span
+		wantLayers   int
+		wantLayerEnd int32
+	}{
+		{name: "lone comment CR", src: "// hi\r", wantSpans: []crayon.Span{{Start: 0, End: 6, Class: crayon.Comment}}, wantLayers: 1, wantLayerEnd: 6},
+		{name: "bare CR", src: "\r", wantLayers: 1, wantLayerEnd: 1},
+		{name: "CRLF control", src: "// hi\r\n", wantSpans: []crayon.Span{{Start: 0, End: 5, Class: crayon.Comment}}, wantLayers: 1, wantLayerEnd: 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Inspect(lang, tt.src)
+			if len(got) != 1 {
+				t.Fatalf("Inspect lines = %d, want 1", len(got))
+			}
+			if !reflect.DeepEqual(got[0].Spans, tt.wantSpans) {
+				t.Errorf("Inspect spans = %v, want %v", got[0].Spans, tt.wantSpans)
+			}
+			if len(got[0].Layers) != tt.wantLayers || got[0].Layers[0].End != tt.wantLayerEnd {
+				t.Errorf("Inspect layers = %v, want %d layer ending at %d", got[0].Layers, tt.wantLayers, tt.wantLayerEnd)
+			}
+		})
+	}
+}
+
 func TestInspectMultilineStateAndEmbed(t *testing.T) {
 	c := Inspect(crayon.Detect("a.c", ""), "/* start\nbody\n*/\n")
 	if len(c) != 3 {
