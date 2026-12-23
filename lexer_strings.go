@@ -1187,7 +1187,7 @@ func csharpRawQuotes(src string, j int) (body, count int) {
 	if q < 3 {
 		return 0, 0
 	}
-	if q >= 6 && q%2 == 0 && (k == n || strIndexByte(";,)} \t", src[k]) >= 0) {
+	if q >= 6 && q%2 == 0 && (k == n || strIndexByte(";,)} \t\r", src[k]) >= 0) {
 		half := min(q/2, 15)
 		return j + half, half
 	}
