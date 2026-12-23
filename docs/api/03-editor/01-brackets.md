@@ -25,7 +25,7 @@ func main() {
 
 ## How analysis works
 
-`Analyze(lang *crayon.Language, src string) Result` scans `src` with `lang`; a nil language or empty source returns the zero `Result`. Line splitting matches `crayon.Tokenize` handling of LF and CRLF, with a trailing `\r` stripped and one trailing newline dropped, while `crayon.Tokenize` supplies the token spans.
+`Analyze(lang *crayon.Language, src string) Result` scans `src` with `lang`; a nil language or empty source returns the zero `Result`. Line splitting handles LF and CRLF, drops one trailing newline, and retains carriage returns for source-offset accounting, while `crayon.Tokenize` supplies the token spans. `Pos.Offset` is the true byte offset in the original source, including both bytes of CRLF.
 
 `Analyze` iterates bytes in order while tracking the active span class at each byte. Bracket bytes in `String`, `Comment`, `Doc`, `Regex`, and `Escape` classes are ignored; other bytes, including `Plain` gaps, still count, so languages that omit punctuation spans still match brackets. It performs no grammar checks, works on incomplete or malformed files, and pairs brackets even in languages where they are not grouping syntax.
 
@@ -41,7 +41,7 @@ func main() {
 
 | Type | Fields | Meaning |
 | --- | --- | --- |
-| `Pos` | `Line`, `Col`, `Offset int` | 0-based line index, 0-based byte column within the line (not a rune column), and 0-based byte offset: stripped-line lengths plus one newline byte each. |
+| `Pos` | `Line`, `Col`, `Offset int` | 0-based line index, 0-based byte column within the line (not a rune column), and `Offset` as the true byte offset in the original source, including both bytes of CRLF. |
 | `Pair` | `Kind Kind`, `Open Pos`, `Close Pos`, `Depth int`, `Rainbow int` | Bracket family, opening and closing positions, 1-based stack depth of the pair, and rainbow level `(Depth-1) % 6` in `0..5`. |
 | `Diagnostic` | `Pos Pos`, `Kind Kind`, `Closing bool`, `Message string` | Position and family of the offending bracket byte, `true` for an unmatched closer or `false` for an unmatched opener, and the exact diagnostic message. |
 | `Result` | `Pairs []Pair`, `Depth int`, `MaxDepth int`, `Diagnostics []Diagnostic` | Matched pairs appended in closing order, final stack depth after the last line, deepest stack depth seen, and diagnostics in emission order. |
@@ -57,7 +57,7 @@ The stack rules are simple and deterministic:
 
 ## Positions and diagnostics
 
-`Pos.Col` is a 0-based byte column rather than a rune column, and `Pos.Offset` accumulates each stripped line’s length plus one newline byte. CRLF is stripped before analysis, so `Offset` counts the stripped line plus one newline rather than the original `\r\n` bytes, and malformed UTF-8 is handled byte-wise.
+`Pos.Col` is a 0-based byte column rather than a rune column, and `Pos.Offset` is the true byte offset in the original source, including both bytes of CRLF. Mixed line endings retain their actual byte widths, and malformed UTF-8 is handled byte-wise.
 
 Final unterminated lines are analyzed normally, and dropping one trailing newline means a file ending in `\n` does not add an extra empty line. In `([)]`, the `)` finds `(` deeper in the stack, reports `[` above it as an unmatched opening, and pairs `()`; the final `]` then has no opener and becomes an unmatched closing. The result is one `Paren` pair and two diagnostics in emission order: `"unmatched opening bracket"` for `[`, then `"unmatched closing bracket"` for `]`.
 

@@ -209,20 +209,12 @@ func tokenLines(src string) []string {
 	start := 0
 	for i := 0; i < len(src); i++ {
 		if src[i] == '\n' {
-			line := src[start:i]
-			if len(line) > 0 && line[len(line)-1] == '\r' {
-				line = line[:len(line)-1]
-			}
-			lines = append(lines, line)
+			lines = append(lines, src[start:i])
 			start = i + 1
 		}
 	}
 	if start < len(src) {
-		line := src[start:]
-		if len(line) > 0 && line[len(line)-1] == '\r' {
-			line = line[:len(line)-1]
-		}
-		lines = append(lines, line)
+		lines = append(lines, src[start:])
 	} else if len(src) > 0 && src[len(src)-1] == '\n' && len(lines) == 0 {
 		lines = append(lines, "")
 	}

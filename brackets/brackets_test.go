@@ -73,3 +73,46 @@ func TestCRLFAndEmpty(t *testing.T) {
 		t.Fatalf("nil language result: %+v", got)
 	}
 }
+
+func TestLineEndingOffsets(t *testing.T) {
+	tests := []struct {
+		name       string
+		src        string
+		want       []Pos
+		wantBytes  string
+		diagnostic bool
+	}{
+		{"CRLF pair", "f(\r\n\tx,\r\n)", []Pos{{0, 1, 1}, {2, 0, 9}}, "()", false},
+		{"mixed endings and lone CR", "f(\r\n[\n]\r\n)\r", []Pos{{1, 0, 4}, {2, 0, 6}, {0, 1, 1}, {3, 0, 9}}, "[]()", false},
+		{"CRLF diagnostic", "a\r\n)\r\n", []Pos{{1, 0, 3}}, ")", true},
+		{"LF control", "f(\n\tx,\n)", []Pos{{0, 1, 1}, {2, 0, 7}}, "()", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := Analyze(crayon.Detect("main.go", ""), tt.src)
+			var got []Pos
+			if tt.diagnostic {
+				if len(res.Diagnostics) != 1 {
+					t.Fatalf("diagnostics = %+v, want one", res.Diagnostics)
+				}
+				got = append(got, res.Diagnostics[0].Pos)
+			} else {
+				if len(res.Pairs) != len(tt.want)/2 {
+					t.Fatalf("pairs = %+v, want %d", res.Pairs, len(tt.want)/2)
+				}
+				for _, p := range res.Pairs {
+					got = append(got, p.Open, p.Close)
+				}
+			}
+			for i, want := range tt.want {
+				if got[i] != want {
+					t.Errorf("position %d = %+v, want %+v", i, got[i], want)
+				}
+				offset := got[i].Offset
+				if offset < 0 || offset >= len(tt.src) || tt.src[offset] != tt.wantBytes[i] {
+					t.Errorf("offset %d does not index %q", offset, tt.wantBytes[i])
+				}
+			}
+		})
+	}
+}
