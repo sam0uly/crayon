@@ -336,10 +336,15 @@ func (s *Scanner) SetCursor(c Cursor) {
 	if s == nil {
 		return
 	}
-	clear(s.dels)
+	oldLen := len(s.dels)
 	s.dels = s.dels[:0]
 	s.history = nil
 	s.restoreCursor(c, &s.st, &s.seenHost, &s.degraded, &s.in, &s.hd)
+	// Restore overwrites the retained prefix; only the truncated tail still
+	// holds references that must be released.
+	if len(s.dels) < oldLen {
+		clear(s.dels[len(s.dels):oldLen])
+	}
 	if c.history != nil && len(s.dels) > 0 {
 		s.history = c.history
 	}
