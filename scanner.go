@@ -40,7 +40,8 @@ type Scanner struct {
 	noEmit       bool
 	// dels interns open C++ raw string and PostgreSQL dollar-quote delimiters
 	// across line boundaries; scanState carries only the 1-based index.
-	dels []string
+	dels    []string
+	history *delimHistory
 	// buf is allocated lazily on the first SkipLine so scanners that only use
 	// ScanLine keep a smaller persistent footprint.
 	buf []Span
@@ -336,7 +337,11 @@ func (s *Scanner) SetCursor(c Cursor) {
 		return
 	}
 	s.dels = s.dels[:0]
+	s.history = nil
 	s.restoreCursor(c, &s.st, &s.seenHost, &s.degraded, &s.in, &s.hd)
+	if c.history != nil && len(s.dels) > 0 {
+		s.history = c.history
+	}
 }
 
 // SeedMidFile seeds mid-file scanner assumptions when starting after line 1
@@ -368,6 +373,7 @@ func (s *Scanner) Reset() {
 		*s.hd = heredocSet{}
 	}
 	s.dels = s.dels[:0]
+	s.history = nil
 }
 
 func splitLines(src string) []string {

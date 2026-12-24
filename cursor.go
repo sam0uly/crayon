@@ -191,12 +191,19 @@ func restoreCursorState(st scanState, delim string, dels *[]string) scanState {
 }
 
 func (s *Scanner) snapshotDelimHistory() *delimHistory {
-	if len(s.dels) == 0 {
+	n := len(s.dels)
+	if n == 0 {
+		s.history = nil
 		return nil
 	}
-	entries := slices.Clone(s.dels[:min(len(s.dels), 31)])
+	overflow := n > 31
+	if s.history != nil && s.history.overflow == overflow && (overflow || n == len(s.history.entries)) {
+		return s.history
+	}
+	entries := slices.Clone(s.dels[:min(n, 31)])
 	slices.Sort(entries)
-	return &delimHistory{entries: entries, overflow: len(s.dels) > 31}
+	s.history = &delimHistory{entries: entries, overflow: overflow}
+	return s.history
 }
 
 func (s *Scanner) snapshotCursor(st scanState, seenHost, degraded bool, in *embedStack, hd *heredocSet) Cursor {
