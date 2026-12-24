@@ -123,6 +123,15 @@ func (f *Formatter) effective() *Formatter {
 	return f
 }
 
+func appendDecimal(dst []byte, n int) []byte {
+	if n >= 100 {
+		dst = append(dst, byte(n/100)+'0', byte(n/10%10)+'0')
+	} else if n >= 10 {
+		dst = append(dst, byte(n/10)+'0')
+	}
+	return append(dst, byte(n%10)+'0')
+}
+
 func appendColorSGR(dst []byte, c theme.Color, bg bool, prof Profile) []byte {
 	switch prof {
 	case TrueColor:
@@ -131,18 +140,18 @@ func appendColorSGR(dst []byte, c theme.Color, bg bool, prof Profile) []byte {
 		} else {
 			dst = append(dst, "38;2;"...)
 		}
-		dst = strconv.AppendInt(dst, int64(c.R), 10)
+		dst = appendDecimal(dst, int(c.R))
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(c.G), 10)
+		dst = appendDecimal(dst, int(c.G))
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(c.B), 10)
+		dst = appendDecimal(dst, int(c.B))
 	case ANSI256:
 		if bg {
 			dst = append(dst, "48;5;"...)
 		} else {
 			dst = append(dst, "38;5;"...)
 		}
-		dst = strconv.AppendInt(dst, int64(rgbTo256(c.R, c.G, c.B)), 10)
+		dst = appendDecimal(dst, int(rgbTo256(c.R, c.G, c.B)))
 	case ANSI16:
 		idx := int(rgbTo16(c.R, c.G, c.B))
 		base := 30
@@ -153,7 +162,7 @@ func appendColorSGR(dst []byte, c theme.Color, bg bool, prof Profile) []byte {
 		if bg {
 			base += 10
 		}
-		dst = strconv.AppendInt(dst, int64(base+idx), 10)
+		dst = appendDecimal(dst, base+idx)
 	}
 	return dst
 }
