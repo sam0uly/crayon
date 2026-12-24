@@ -478,7 +478,7 @@ func (h *HunkIndex) Line(line int) []crayon.Token {
 		return nil
 	}
 	chunkStart := hunk.Start + ((idx-hunk.Start)/h.window)*h.window
-	chunkEnd := min(chunkStart+h.window, hunk.End)
+	chunkEnd := chunkStart + min(h.window, hunk.End-chunkStart)
 	toks, ok := h.cache.get(chunkStart)
 	if !ok {
 		toks = h.buildChunk(hunk, chunkStart, chunkEnd)
