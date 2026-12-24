@@ -304,6 +304,9 @@ func moveCandidates(i int, oldLines []string, oldTok [][]lexicalToken, exactNew,
 	var out []int
 	add := func(list []int) {
 		for _, j := range list {
+			if j == i {
+				continue
+			}
 			if _, ok := seen[j]; ok {
 				continue
 			}
