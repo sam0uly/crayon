@@ -118,8 +118,11 @@ func (b *Builder) Old(src string, line int) {
 		return
 	}
 	b.unsync()
-	b.idx.diverge()
 	b.buf = b.old.ScanLine(b.buf[:0], src)
+	if line <= 0 || line > slab.MaxLine {
+		return
+	}
+	b.idx.diverge()
 	b.idx.old.Set(line, b.emit(src))
 }
 
@@ -130,8 +133,11 @@ func (b *Builder) New(src string, line int) {
 		return
 	}
 	b.unsync()
-	b.idx.diverge()
 	b.buf = b.new.ScanLine(b.buf[:0], src)
+	if line <= 0 || line > slab.MaxLine {
+		return
+	}
+	b.idx.diverge()
 	b.idx.new.Set(line, b.emit(src))
 }
 
@@ -146,21 +152,41 @@ func (b *Builder) Context(src string, oldLine, newLine int) {
 	}
 	if b.synced {
 		b.buf = b.old.ScanLine(b.buf[:0], src)
+		oldValid := oldLine > 0 && oldLine <= slab.MaxLine
+		newValid := newLine > 0 && newLine <= slab.MaxLine
+		if !oldValid && !newValid {
+			return
+		}
 		entry := b.emit(src)
-		if !b.idx.diverged && oldLine == newLine {
+		if !b.idx.diverged && oldValid && newValid && oldLine == newLine {
 			b.idx.old.Set(oldLine, entry)
 			return
 		}
 		b.idx.diverge()
-		b.idx.old.Set(oldLine, entry)
-		b.idx.new.Set(newLine, entry)
+		if oldValid {
+			b.idx.old.Set(oldLine, entry)
+		}
+		if newValid {
+			b.idx.new.Set(newLine, entry)
+		}
+		return
+	}
+	oldValid := oldLine > 0 && oldLine <= slab.MaxLine
+	newValid := newLine > 0 && newLine <= slab.MaxLine
+	if !oldValid && !newValid {
+		b.buf = b.old.ScanLine(b.buf[:0], src)
+		b.buf = b.new.ScanLine(b.buf[:0], src)
 		return
 	}
 	b.idx.diverge()
 	b.buf = b.old.ScanLine(b.buf[:0], src)
-	b.idx.old.Set(oldLine, b.emit(src))
+	if oldValid {
+		b.idx.old.Set(oldLine, b.emit(src))
+	}
 	b.buf = b.new.ScanLine(b.buf[:0], src)
-	b.idx.new.Set(newLine, b.emit(src))
+	if newValid {
+		b.idx.new.Set(newLine, b.emit(src))
+	}
 }
 
 // Reset clears both sides' scanner state, open embedded regions, and open
