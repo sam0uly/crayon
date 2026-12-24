@@ -68,7 +68,7 @@ The analysis helpers work on plain string slices and return deterministic values
 
 ### Word and token diffs
 
-`WordDiff` splits whitespace runs, identifier or number runs (`_`, `$`, Unicode letters, digits, and marks), and single non-word runes, then trims common prefixes and suffixes before a bounded LCS pass. `DiffLineTokens` adds scanner classes so equal text in different lexical roles does not match, and it refines every changed region by running `WordDiff` on that subrange.
+`WordDiff` splits whitespace runs, identifier or number runs (`_`, `$`, Unicode letters, digits, and marks), and single non-word runes, then trims common prefixes and suffixes before a bounded LCS pass. `DiffLineTokens` adds scanner classes to prevent cross-role matches, while same-class gaps retain word-level precision; over-budget class-aware matching falls back to `WordDiff`.
 
 | API | Behavior |
 | --- | --- |

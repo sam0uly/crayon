@@ -223,9 +223,9 @@ func WordDiff(oldLine, newLine string) []Change {
 }
 
 // DiffLineTokens returns changed byte ranges like [WordDiff], but tags tokens
-// with [crayon.Scanner] classes for lang so equal text in different lexical
-// roles does not match. Changed regions are refined with [WordDiff] to keep
-// highlighting inside strings and comments precise. A nil lang behaves like
+// with [crayon.Scanner] classes for lang. Scanner classes prevent cross-role
+// matches, while same-class gaps retain word-level precision. Over-budget
+// class-aware matching falls back to [WordDiff]. A nil lang behaves like
 // [WordDiff].
 func DiffLineTokens(lang *crayon.Language, oldLine, newLine string) []Change {
 	if lang == nil {
@@ -256,22 +256,5 @@ func DiffLineTokens(lang *crayon.Language, oldLine, newLine string) []Change {
 	if !ok {
 		return WordDiff(oldLine, newLine)
 	}
-	raw := changesFromMatches(om, nm, matches, oldEnd, newEnd)
-	var out []Change
-	for _, c := range raw {
-		sub := WordDiff(oldLine[c.OldStart:c.OldEnd], newLine[c.NewStart:c.NewEnd])
-		if len(sub) == 0 {
-			out = append(out, c)
-			continue
-		}
-		for _, sc := range sub {
-			out = append(out, Change{
-				OldStart: c.OldStart + sc.OldStart,
-				OldEnd:   c.OldStart + sc.OldEnd,
-				NewStart: c.NewStart + sc.NewStart,
-				NewEnd:   c.NewStart + sc.NewEnd,
-			})
-		}
-	}
-	return out
+	return changesFromMatches(om, nm, matches, oldEnd, newEnd)
 }
