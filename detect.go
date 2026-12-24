@@ -440,6 +440,7 @@ func disambiguateDotPPContent(head string) *Language {
 	off := 0
 	inBlock := false
 	found := (*Language)(nil)
+lineLoop:
 	for lines := 0; lines < 40 && off < len(scan); lines++ {
 		var line string
 		if nl := strIndexByte(scan[off:], '\n'); nl >= 0 {
@@ -466,7 +467,19 @@ func disambiguateDotPPContent(head string) *Language {
 		}
 		for k := strIndex(line, "(*"); k >= 0; k = strIndex(line, "(*") {
 			if closeRel := strIndex(line[k+2:], "*)"); closeRel >= 0 {
-				line = line[:k] + " " + line[k+2+closeRel+2:]
+				closeEnd := k + 2 + closeRel + 2
+				tail := line[closeEnd:]
+				whiteTail := true
+				for i := 0; i < len(tail); i++ {
+					if tail[i] != ' ' && tail[i] != '\t' {
+						whiteTail = false
+						break
+					}
+				}
+				if whiteTail && strIndex(line[k+2:], "(*") < 0 && classifyDotPPLine(line[:k]) == nil {
+					continue lineLoop
+				}
+				line = line[:k] + " " + line[closeEnd:]
 			} else {
 				line = line[:k]
 				inBlock = true
