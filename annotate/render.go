@@ -343,8 +343,9 @@ func appendHTMLSegment(out []byte, text string, st style, active [4]Overlay, has
 		if url := safeHTMLURL(ov.URL); url != "" {
 			out = append(out, `<a class="crayon-link" href="`...)
 			out = appendEscapedHTML(out, url)
+			out = append(out, '"')
 			out = appendHTMLTitle(out, ov.Message)
-			out = append(out, `">`...)
+			out = append(out, '>')
 			closed[nclosed] = `</a>`
 		} else {
 			out = append(out, `<span class="crayon-link"`...)
