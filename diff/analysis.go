@@ -243,10 +243,11 @@ func MovedBlocks(lang *crayon.Language, oldLines, newLines []string) []MovedBloc
 				if pairedOld[oi] || pairedNew[nj] || usedOld[oi] || usedNew[nj] {
 					break
 				}
-				if !moveLineMatch(oldLines, newLines, oldTok, newTok, oi, nj) {
+				sim, ok := moveLineMatch(oldLines, newLines, oldTok, newTok, oi, nj)
+				if !ok {
 					break
 				}
-				sumSim += lineSimilarity(oldTok[oi], newTok[nj])
+				sumSim += sim
 				length++
 			}
 			if length == 0 {
@@ -331,11 +332,12 @@ func moveCandidates(i int, oldLines []string, oldTok [][]lexicalToken, exactNew,
 	return out
 }
 
-func moveLineMatch(oldLines, newLines []string, oldTok, newTok [][]lexicalToken, i, j int) bool {
+func moveLineMatch(oldLines, newLines []string, oldTok, newTok [][]lexicalToken, i, j int) (float64, bool) {
+	sim := lineSimilarity(oldTok[i], newTok[j])
 	if oldLines[i] == newLines[j] {
-		return true
+		return sim, true
 	}
-	return lineSimilarity(oldTok[i], newTok[j]) >= moveLineThreshold
+	return sim, sim >= moveLineThreshold
 }
 
 func blankLinesOnly(lines []string, start, end int) bool {

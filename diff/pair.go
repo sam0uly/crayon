@@ -237,23 +237,22 @@ func lineSimilarity(a, b []lexicalToken) float64 {
 		return tokenBagSimilarity(fa, fb)
 	}
 	n, m := len(fa), len(fb)
-	w := m + 1
-	dp := make([]uint16, (n+1)*w)
+	var rowA, rowB [maxSimTokens + 1]uint16
+	row, next := rowA[:m+1], rowB[:m+1]
 	for i := n - 1; i >= 0; i-- {
-		row := i * w
-		next := (i + 1) * w
 		for j := m - 1; j >= 0; j-- {
-			best := max(dp[next+j], dp[row+j+1])
+			best := max(next[j], row[j+1])
 			if wt := tokenMatchWeight(fa[i], fb[j]); wt > 0 {
-				if v := dp[next+j+1] + wt; v > best {
+				if v := next[j+1] + wt; v > best {
 					best = v
 				}
 			}
-			dp[row+j] = best
+			row[j] = best
 		}
+		row, next = next, row
 	}
 	maxWeight := maxSimCellSize * max(n, m)
-	return float64(dp[0]) / float64(maxWeight)
+	return float64(next[0]) / float64(maxWeight)
 }
 
 func pairGap(oldTok, newTok [][]lexicalToken, olo, ohi, nlo, nhi int, out *[]Pair) {
@@ -267,7 +266,7 @@ func pairGap(oldTok, newTok [][]lexicalToken, olo, ohi, nlo, nhi int, out *[]Pai
 		}
 		return
 	}
-	if n*m <= maxPairCells {
+	if n <= maxPairCells/m {
 		pairGapOptimal(oldTok, newTok, olo, ohi, nlo, nhi, out)
 		return
 	}
