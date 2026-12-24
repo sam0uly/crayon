@@ -68,6 +68,13 @@ type Formatter struct {
 }
 
 var defaultFormatter = New(Options{})
+var defaultClassFormatter *Formatter
+var defaultClassFragmentFormatter *Formatter
+
+func init() {
+	defaultClassFormatter = New(Options{WithClasses: true, Standalone: true})
+	defaultClassFragmentFormatter = New(Options{WithClasses: true})
+}
 
 // New constructs a [Formatter] configured by opts.
 func New(opts Options) *Formatter {
@@ -79,6 +86,14 @@ func New(opts Options) *Formatter {
 	startLine := opts.StartLine
 	if startLine <= 0 {
 		startLine = 1
+	}
+	if th == theme.Default && prefix == defaultClassPrefix && opts.WithClasses && !opts.LineNumbers && startLine == 1 {
+		if opts.Standalone && defaultClassFormatter != nil {
+			return defaultClassFormatter
+		}
+		if !opts.Standalone && defaultClassFragmentFormatter != nil {
+			return defaultClassFragmentFormatter
+		}
 	}
 	f := &Formatter{
 		theme:       th,
