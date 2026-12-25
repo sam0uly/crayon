@@ -9,59 +9,120 @@ import (
 )
 
 const (
-	defaultWindowLines   = 64
-	defaultMaxWindows    = 4
-	maxCheckpointEntries = 64
+	defaultWindowLines     = 64
+	defaultMaxWindows      = 4
+	maxCheckpointEntries   = 64
+	checkpointLinearMaxLen = 8
 )
 
-// checkpointTable is a small bounded map of 0-based line boundaries to
-// scanner cursors. Older entries are evicted first once the table is full.
+type checkpointEntry struct {
+	key    int
+	cursor *crayon.Cursor
+}
+
+// checkpointTable is a bounded, sorted set of 0-based line boundaries and
+// scanner cursors. entries mirrors ordered for compatibility with the original
+// internal tests; all lookups and eviction decisions use ordered.
 type checkpointTable struct {
-	entries map[int]crayon.Cursor
-	order   []int
+	entries map[int]*crayon.Cursor
+	ordered []checkpointEntry
 }
 
 func (t *checkpointTable) init() {
-	t.entries = make(map[int]crayon.Cursor)
-	t.order = t.order[:0]
+	clear(t.entries)
+	clear(t.ordered)
+	t.entries = nil
+	t.ordered = t.ordered[:0]
 }
 
 func (t *checkpointTable) get(key int) (crayon.Cursor, bool) {
-	c, ok := t.entries[key]
-	return c, ok
+	if len(t.ordered) <= checkpointLinearMaxLen {
+		for _, entry := range t.ordered {
+			if entry.key == key {
+				return *entry.cursor, true
+			}
+			if entry.key > key {
+				break
+			}
+		}
+		return crayon.Cursor{}, false
+	}
+	i := sort.Search(len(t.ordered), func(i int) bool { return t.ordered[i].key >= key })
+	if i == len(t.ordered) || t.ordered[i].key != key {
+		return crayon.Cursor{}, false
+	}
+	return *t.ordered[i].cursor, true
 }
 
 func (t *checkpointTable) set(key int, c crayon.Cursor) {
 	if t.entries == nil {
-		t.init()
+		t.entries = make(map[int]*crayon.Cursor)
 	}
-	if _, ok := t.entries[key]; !ok {
-		for len(t.entries) >= maxCheckpointEntries && len(t.order) > 0 {
-			old := t.order[0]
-			t.order = t.order[1:]
-			delete(t.entries, old)
+	i := 0
+	if len(t.ordered) <= checkpointLinearMaxLen {
+		for i < len(t.ordered) && t.ordered[i].key < key {
+			i++
 		}
-		t.order = append(t.order, key)
+	} else {
+		i = sort.Search(len(t.ordered), func(i int) bool { return t.ordered[i].key >= key })
 	}
-	t.entries[key] = c
+	shared := new(crayon.Cursor)
+	*shared = c
+	if i < len(t.ordered) && t.ordered[i].key == key {
+		t.ordered[i].cursor = shared
+		t.entries[key] = shared
+		return
+	}
+
+	t.ordered = append(t.ordered, checkpointEntry{})
+	copy(t.ordered[i+1:], t.ordered[i:])
+	t.ordered[i] = checkpointEntry{key: key, cursor: shared}
+	t.entries[key] = shared
+	if len(t.ordered) <= maxCheckpointEntries {
+		return
+	}
+
+	// Protect both ends and the new entry. Evict the interior entry whose
+	// removal leaves the smallest gap between its remaining neighbors.
+	evict := -1
+	bestGap := 0
+	for j := 1; j+1 < len(t.ordered); j++ {
+		if t.ordered[j].key == key {
+			continue
+		}
+		gap := t.ordered[j+1].key - t.ordered[j-1].key
+		if evict < 0 || gap < bestGap {
+			evict, bestGap = j, gap
+		}
+	}
+	if evict >= 0 {
+		delete(t.entries, t.ordered[evict].key)
+		copy(t.ordered[evict:], t.ordered[evict+1:])
+		t.ordered[len(t.ordered)-1] = checkpointEntry{}
+		t.ordered = t.ordered[:len(t.ordered)-1]
+	}
 }
 
 func (t *checkpointTable) nearest(key int) (crayon.Cursor, int, bool) {
-	best := -1
-	for k := range t.entries {
-		if k <= key && k > best {
-			best = k
+	if len(t.ordered) <= checkpointLinearMaxLen {
+		for i := len(t.ordered) - 1; i >= 0; i-- {
+			if t.ordered[i].key <= key {
+				return *t.ordered[i].cursor, t.ordered[i].key, true
+			}
 		}
-	}
-	if best < 0 {
 		return crayon.Cursor{}, 0, false
 	}
-	return t.entries[best], best, true
+	i := sort.Search(len(t.ordered), func(i int) bool { return t.ordered[i].key > key }) - 1
+	if i < 0 {
+		return crayon.Cursor{}, 0, false
+	}
+	return *t.ordered[i].cursor, t.ordered[i].key, true
 }
 
 func (t *checkpointTable) clear() {
 	clear(t.entries)
-	t.order = t.order[:0]
+	clear(t.ordered)
+	t.ordered = t.ordered[:0]
 }
 
 // tokenCache is a tiny LRU cache of tokenized line windows.
@@ -176,7 +237,7 @@ func packSpansTokens(src string, spans []crayon.Span) []crayon.Token {
 
 // scannerAt restores the nearest checkpoint at or before target, skipping
 // lines without emitting tokens, and stores a checkpoint at target when needed.
-func scannerAt(lang *crayon.Language, lines []string, table *checkpointTable, target int) *crayon.Scanner {
+func scannerAt(lang *crayon.Language, lines []string, table *checkpointTable, target int, minStride ...int) *crayon.Scanner {
 	if cp, ok := table.get(target); ok {
 		sc := crayon.NewScanner(lang)
 		sc.SetCursor(cp)
@@ -187,8 +248,17 @@ func scannerAt(lang *crayon.Language, lines []string, table *checkpointTable, ta
 	if ok {
 		sc.SetCursor(cp)
 	}
+	strideFloor := 1
+	if len(minStride) > 0 {
+		strideFloor = max(1, minStride[0])
+	}
+	stride := max(strideFloor, len(lines)/maxCheckpointEntries)
 	for i := pos; i < target && i < len(lines); i++ {
 		sc.SkipLine(lines[i])
+		next := i + 1
+		if next < target && next%stride == 0 {
+			table.set(next, sc.Cursor())
+		}
 	}
 	if target > 0 && target < len(lines) {
 		table.set(target, sc.Cursor())
@@ -258,7 +328,7 @@ func (w *WindowIndex) Line(line int) []crayon.Token {
 }
 
 func (w *WindowIndex) buildWindow(start int) [][]crayon.Token {
-	sc := scannerAt(w.lang, w.lines, &w.checkpoints, start)
+	sc := scannerAt(w.lang, w.lines, &w.checkpoints, start, w.window)
 	end := min(start+w.window, len(w.lines))
 	out := make([][]crayon.Token, end-start)
 	var buf []crayon.Span
@@ -437,9 +507,9 @@ func (h *HunkIndex) Line(line int) []crayon.Token {
 func (h *HunkIndex) buildChunk(hunk LineRange, start, end int) [][]crayon.Token {
 	if hunk.Start > 0 {
 		// Seed the hunk-start checkpoint before advancing inside the hunk.
-		_ = scannerAt(h.lang, h.lines, &h.checkpoints, hunk.Start)
+		_ = scannerAt(h.lang, h.lines, &h.checkpoints, hunk.Start, h.window)
 	}
-	sc := scannerAt(h.lang, h.lines, &h.checkpoints, start)
+	sc := scannerAt(h.lang, h.lines, &h.checkpoints, start, h.window)
 	out := make([][]crayon.Token, end-start)
 	var buf []crayon.Span
 	for i := start; i < end; i++ {

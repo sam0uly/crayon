@@ -1,6 +1,8 @@
 package diff
 
 import (
+	"fmt"
+	"maps"
 	"math"
 	"math/rand"
 	"slices"
@@ -155,6 +157,222 @@ func TestPairGapBoundaryParity(t *testing.T) {
 			pairGap(oldTok, newTok, 0, tc.n, 0, tc.m, &got)
 			if !slices.Equal(got, want) {
 				t.Fatalf("pairGap selected a different boundary path\ngot:  %v\nwant: %v", got, want)
+			}
+		})
+	}
+}
+
+type scoredPairKey struct{ old, new int }
+
+func referencePairGapGreedy(olo, ohi, nlo, nhi int, out *[]Pair, score func(old, new int) float64) {
+	i, j := olo, nlo
+	for i < ohi && j < nhi {
+		bestA, bestB := -1, -1
+		bestScore := 0.0
+		limitA := min(ohi, i+pairWindow)
+		limitB := min(nhi, j+pairWindow)
+		for a := i; a < limitA; a++ {
+			for b := j; b < limitB; b++ {
+				s := score(a, b)
+				if s < pairThreshold {
+					continue
+				}
+				if bestA < 0 || s > bestScore {
+					bestA, bestB, bestScore = a, b, s
+				}
+			}
+		}
+		if bestA < 0 {
+			*out = append(*out, Pair{Old: i, New: -1})
+			i++
+			continue
+		}
+		for k := i; k < bestA; k++ {
+			*out = append(*out, Pair{Old: k, New: -1})
+		}
+		for k := j; k < bestB; k++ {
+			*out = append(*out, Pair{Old: -1, New: k})
+		}
+		*out = append(*out, Pair{Old: bestA, New: bestB})
+		i, j = bestA+1, bestB+1
+	}
+	for ; i < ohi; i++ {
+		*out = append(*out, Pair{Old: i, New: -1})
+	}
+	for ; j < nhi; j++ {
+		*out = append(*out, Pair{Old: -1, New: j})
+	}
+}
+
+func wordTokensPerLine(lines []string) [][]lexicalToken {
+	out := make([][]lexicalToken, len(lines))
+	for i, line := range lines {
+		out[i] = tokenizeWords(line)
+	}
+	return out
+}
+
+func greedyPairCases() []struct {
+	name     string
+	old, new [][]lexicalToken
+} {
+	oldDissimilar := make([]string, 40)
+	newDissimilar := make([]string, 35)
+	for i := range oldDissimilar {
+		oldDissimilar[i] = fmt.Sprintf("old%d alpha", i)
+	}
+	for i := range newDissimilar {
+		newDissimilar[i] = fmt.Sprintf("new%d omega", i)
+	}
+
+	oldModified := make([]string, 70)
+	newModified := make([]string, 65)
+	for i := range oldModified {
+		oldModified[i] = fmt.Sprintf("name%d := value%d", i, i)
+	}
+	for i := range newModified {
+		if i%7 == 0 {
+			newModified[i] = oldModified[(i*3)%len(oldModified)]
+		} else {
+			newModified[i] = fmt.Sprintf("name%d := changed%d", i, i)
+		}
+	}
+
+	oldTies := make([][]lexicalToken, 40)
+	newTies := make([][]lexicalToken, 35)
+	for i := range oldTies {
+		oldTies[i] = []lexicalToken{
+			{text: "shared", class: 1, word: true},
+			{text: fmt.Sprintf("old%d", i), class: 1, word: true},
+		}
+	}
+	for i := range newTies {
+		newTies[i] = []lexicalToken{
+			{text: "shared", class: 1, word: true},
+			{text: fmt.Sprintf("new%d", i), class: 2, word: true},
+		}
+	}
+	return []struct {
+		name     string
+		old, new [][]lexicalToken
+	}{
+		{name: "dissimilar", old: wordTokensPerLine(oldDissimilar), new: wordTokensPerLine(newDissimilar)},
+		{name: "modified", old: wordTokensPerLine(oldModified), new: wordTokensPerLine(newModified)},
+		{name: "threshold-ties", old: oldTies, new: newTies},
+	}
+}
+
+func TestPairGapGreedyParityAndMemoization(t *testing.T) {
+	for _, tc := range greedyPairCases() {
+		for _, transposed := range []bool{false, true} {
+			name := tc.name
+			oldTok, newTok := tc.old, tc.new
+			if transposed {
+				name += "/transposed"
+				oldTok, newTok = newTok, oldTok
+			}
+			t.Run(name, func(t *testing.T) {
+				olo, nlo := 3, 2
+				oldPadded := append(make([][]lexicalToken, olo), oldTok...)
+				newPadded := append(make([][]lexicalToken, nlo), newTok...)
+				ohi, nhi := len(oldPadded), len(newPadded)
+				score := func(a, b int) float64 { return lineSimilarity(oldPadded[a], newPadded[b]) }
+
+				referenceCalls := make(map[scoredPairKey]int)
+				var want []Pair
+				referencePairGapGreedy(olo, ohi, nlo, nhi, &want, func(a, b int) float64 {
+					referenceCalls[scoredPairKey{a, b}]++
+					return score(a, b)
+				})
+				var got []Pair
+				pairGapGreedy(oldPadded, newPadded, olo, ohi, nlo, nhi, &got)
+				if !slices.Equal(got, want) {
+					t.Fatalf("pairs differ from unmemoized reference\ngot:  %v\nwant: %v", got, want)
+				}
+
+				plainCalls := make(map[scoredPairKey]int)
+				var plain []Pair
+				pairGapGreedyUsing(olo, ohi, nlo, nhi, &plain, false, func(a, b int) float64 {
+					plainCalls[scoredPairKey{a, b}]++
+					return score(a, b)
+				})
+				if !slices.Equal(plain, want) || !maps.Equal(plainCalls, referenceCalls) {
+					t.Fatal("explicit unmemoized path differs from the reference loop")
+				}
+
+				memoCalls := make(map[scoredPairKey]int)
+				var instrumented []Pair
+				pairGapGreedyUsing(olo, ohi, nlo, nhi, &instrumented, true, func(a, b int) float64 {
+					memoCalls[scoredPairKey{a, b}]++
+					return score(a, b)
+				})
+				if !slices.Equal(instrumented, want) {
+					t.Fatalf("instrumented pairs differ from reference\ngot:  %v\nwant: %v", instrumented, want)
+				}
+				if len(memoCalls) != len(referenceCalls) {
+					t.Fatalf("memo computed %d distinct pairs, reference visited %d", len(memoCalls), len(referenceCalls))
+				}
+				totalReferenceCalls := 0
+				for pair, count := range referenceCalls {
+					totalReferenceCalls += count
+					if memoCalls[pair] != 1 {
+						t.Fatalf("pair %v computed %d times, want exactly once", pair, memoCalls[pair])
+					}
+				}
+				if totalReferenceCalls <= len(referenceCalls) {
+					t.Fatalf("case has no repeated reference pairs: %d calls for %d pairs", totalReferenceCalls, len(referenceCalls))
+				}
+			})
+		}
+	}
+}
+
+func TestPairGapGreedyFastPathBoundaries(t *testing.T) {
+	for _, tc := range []struct{ n, m int }{{1, 1}, {16, 16}, {16, 17}, {1, 5000}, {2, 2500}} {
+		t.Run(fmt.Sprintf("%dx%d", tc.n, tc.m), func(t *testing.T) {
+			oldLines := make([]string, tc.n)
+			newLines := make([]string, tc.m)
+			for i := range oldLines {
+				oldLines[i] = fmt.Sprintf("old%d alpha", i)
+			}
+			for i := range newLines {
+				newLines[i] = fmt.Sprintf("new%d omega", i)
+			}
+			oldTok, newTok := wordTokensPerLine(oldLines), wordTokensPerLine(newLines)
+			score := func(a, b int) float64 { return lineSimilarity(oldTok[a], newTok[b]) }
+			referenceCalls := make(map[scoredPairKey]int)
+			var want, got []Pair
+			referencePairGapGreedy(0, tc.n, 0, tc.m, &want, func(a, b int) float64 {
+				referenceCalls[scoredPairKey{a, b}]++
+				return score(a, b)
+			})
+			pairGapGreedy(oldTok, newTok, 0, tc.n, 0, tc.m, &got)
+			if !slices.Equal(got, want) {
+				t.Fatalf("pairs differ at cell boundary\ngot:  %v\nwant: %v", got, want)
+			}
+
+			memoize := tc.n > 1 && tc.m > 0 && tc.n > pairWindow*pairWindow/tc.m
+			calls := make(map[scoredPairKey]int)
+			var instrumented []Pair
+			pairGapGreedyUsing(0, tc.n, 0, tc.m, &instrumented, memoize, func(a, b int) float64 {
+				calls[scoredPairKey{a, b}]++
+				return score(a, b)
+			})
+			if !slices.Equal(instrumented, want) {
+				t.Fatal("instrumented boundary path changed pairs")
+			}
+			if !memoize && !maps.Equal(calls, referenceCalls) {
+				t.Fatal("small-gap path is not the original unmemoized loop")
+			}
+			if memoize {
+				if len(calls) != len(referenceCalls) {
+					t.Fatalf("memo visited %d distinct pairs, want %d", len(calls), len(referenceCalls))
+				}
+				for pair, count := range calls {
+					if count != 1 {
+						t.Fatalf("memoized pair %v computed %d times", pair, count)
+					}
+				}
 			}
 		})
 	}
