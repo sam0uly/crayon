@@ -17,21 +17,17 @@ const (
 
 type checkpointEntry struct {
 	key    int
-	cursor *crayon.Cursor
+	cursor crayon.Cursor
 }
 
 // checkpointTable is a bounded, sorted set of 0-based line boundaries and
-// scanner cursors. entries mirrors ordered for compatibility with the original
-// internal tests; all lookups and eviction decisions use ordered.
+// scanner cursors.
 type checkpointTable struct {
-	entries map[int]*crayon.Cursor
 	ordered []checkpointEntry
 }
 
 func (t *checkpointTable) init() {
-	clear(t.entries)
 	clear(t.ordered)
-	t.entries = nil
 	t.ordered = t.ordered[:0]
 }
 
@@ -39,7 +35,7 @@ func (t *checkpointTable) get(key int) (crayon.Cursor, bool) {
 	if len(t.ordered) <= checkpointLinearMaxLen {
 		for _, entry := range t.ordered {
 			if entry.key == key {
-				return *entry.cursor, true
+				return entry.cursor, true
 			}
 			if entry.key > key {
 				break
@@ -51,13 +47,10 @@ func (t *checkpointTable) get(key int) (crayon.Cursor, bool) {
 	if i == len(t.ordered) || t.ordered[i].key != key {
 		return crayon.Cursor{}, false
 	}
-	return *t.ordered[i].cursor, true
+	return t.ordered[i].cursor, true
 }
 
 func (t *checkpointTable) set(key int, c crayon.Cursor) {
-	if t.entries == nil {
-		t.entries = make(map[int]*crayon.Cursor)
-	}
 	i := 0
 	if len(t.ordered) <= checkpointLinearMaxLen {
 		for i < len(t.ordered) && t.ordered[i].key < key {
@@ -66,18 +59,14 @@ func (t *checkpointTable) set(key int, c crayon.Cursor) {
 	} else {
 		i = sort.Search(len(t.ordered), func(i int) bool { return t.ordered[i].key >= key })
 	}
-	shared := new(crayon.Cursor)
-	*shared = c
 	if i < len(t.ordered) && t.ordered[i].key == key {
-		t.ordered[i].cursor = shared
-		t.entries[key] = shared
+		t.ordered[i].cursor = c
 		return
 	}
 
 	t.ordered = append(t.ordered, checkpointEntry{})
 	copy(t.ordered[i+1:], t.ordered[i:])
-	t.ordered[i] = checkpointEntry{key: key, cursor: shared}
-	t.entries[key] = shared
+	t.ordered[i] = checkpointEntry{key: key, cursor: c}
 	if len(t.ordered) <= maxCheckpointEntries {
 		return
 	}
@@ -96,7 +85,6 @@ func (t *checkpointTable) set(key int, c crayon.Cursor) {
 		}
 	}
 	if evict >= 0 {
-		delete(t.entries, t.ordered[evict].key)
 		copy(t.ordered[evict:], t.ordered[evict+1:])
 		t.ordered[len(t.ordered)-1] = checkpointEntry{}
 		t.ordered = t.ordered[:len(t.ordered)-1]
@@ -107,7 +95,7 @@ func (t *checkpointTable) nearest(key int) (crayon.Cursor, int, bool) {
 	if len(t.ordered) <= checkpointLinearMaxLen {
 		for i := len(t.ordered) - 1; i >= 0; i-- {
 			if t.ordered[i].key <= key {
-				return *t.ordered[i].cursor, t.ordered[i].key, true
+				return t.ordered[i].cursor, t.ordered[i].key, true
 			}
 		}
 		return crayon.Cursor{}, 0, false
@@ -116,11 +104,10 @@ func (t *checkpointTable) nearest(key int) (crayon.Cursor, int, bool) {
 	if i < 0 {
 		return crayon.Cursor{}, 0, false
 	}
-	return *t.ordered[i].cursor, t.ordered[i].key, true
+	return t.ordered[i].cursor, t.ordered[i].key, true
 }
 
 func (t *checkpointTable) clear() {
-	clear(t.entries)
 	clear(t.ordered)
 	t.ordered = t.ordered[:0]
 }

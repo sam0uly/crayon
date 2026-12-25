@@ -39,12 +39,12 @@ func TestWindowIndexCheckpointsMatchFullScan(t *testing.T) {
 	for _, line := range []int{1, 21, 15, 9, 29} {
 		_ = w.Line(line)
 	}
-	if len(w.checkpoints.entries) == 0 {
+	if len(w.checkpoints.ordered) == 0 {
 		t.Fatal("no checkpoints recorded")
 	}
-	for key, saved := range w.checkpoints.entries {
-		if !saved.Equal(fullCursorAt(lang, lines, key)) {
-			t.Fatalf("checkpoint at line %d differs from full scan", key)
+	for _, entry := range w.checkpoints.ordered {
+		if !entry.cursor.Equal(fullCursorAt(lang, lines, entry.key)) {
+			t.Fatalf("checkpoint at line %d differs from full scan", entry.key)
 		}
 	}
 
@@ -56,7 +56,7 @@ func TestWindowIndexCheckpointsMatchFullScan(t *testing.T) {
 		t.Fatalf("cache holds %d windows, want <= 2", len(w.cache.entries))
 	}
 	w.Close()
-	if len(w.cache.entries) != 0 || len(w.checkpoints.entries) != 0 || w.lines != nil {
+	if len(w.cache.entries) != 0 || len(w.checkpoints.ordered) != 0 || w.lines != nil {
 		t.Fatal("Close did not release caches or lines")
 	}
 }
@@ -138,15 +138,12 @@ func fullScanTokens(lang *crayon.Language, lines []string) [][]crayon.Token {
 
 func checkCheckpointInvariants(t *testing.T, table *checkpointTable, lang *crayon.Language, lines []string) {
 	t.Helper()
-	if len(table.ordered) > maxCheckpointEntries || len(table.entries) != len(table.ordered) {
-		t.Fatalf("checkpoint counts = %d sorted, %d mirror; want equal and <= %d", len(table.ordered), len(table.entries), maxCheckpointEntries)
+	if len(table.ordered) > maxCheckpointEntries {
+		t.Fatalf("checkpoint count = %d; want <= %d", len(table.ordered), maxCheckpointEntries)
 	}
 	for i, entry := range table.ordered {
 		if i > 0 && table.ordered[i-1].key >= entry.key {
 			t.Fatalf("checkpoint keys not strictly sorted at %d: %v", i, table.ordered)
-		}
-		if mirror, ok := table.entries[entry.key]; !ok || mirror != entry.cursor || !mirror.Equal(*entry.cursor) {
-			t.Fatalf("checkpoint mirror differs at key %d", entry.key)
 		}
 		if want := fullCursorAt(lang, lines, entry.key); !entry.cursor.Equal(want) {
 			t.Fatalf("checkpoint at boundary %d differs from full scan", entry.key)
@@ -156,13 +153,13 @@ func checkCheckpointInvariants(t *testing.T, table *checkpointTable, lang *crayo
 
 func checkCheckpointsCleared(t *testing.T, table *checkpointTable) {
 	t.Helper()
-	if len(table.entries) != 0 || len(table.ordered) != 0 {
+	if len(table.ordered) != 0 {
 		t.Fatal("clear left live checkpoint entries")
 	}
 	storage := table.ordered[:cap(table.ordered)]
 	for i := range storage {
-		if storage[i].cursor != nil {
-			t.Fatalf("clear retained cursor pointer in backing slot %d", i)
+		if storage[i] != (checkpointEntry{}) {
+			t.Fatalf("clear retained cursor data in backing slot %d", i)
 		}
 	}
 }
@@ -275,9 +272,6 @@ func TestCheckpointTableOrderAndEviction(t *testing.T) {
 		}
 	}
 	table.init()
-	if table.entries != nil {
-		t.Fatal("init retained the checkpoint map")
-	}
 	checkCheckpointsCleared(t, &table)
 }
 
@@ -341,7 +335,7 @@ func TestCheckpointLazyInitAndStrideFloor(t *testing.T) {
 	lang := crayon.Lookup("go")
 	lines := statefulWindowSource("go")[:20]
 	w := NewWindowIndex(lang, lines, 4)
-	if w.checkpoints.entries != nil || len(w.checkpoints.ordered) != 0 || cap(w.checkpoints.ordered) != 0 {
+	if len(w.checkpoints.ordered) != 0 || cap(w.checkpoints.ordered) != 0 {
 		t.Fatal("NewWindowIndex eagerly allocated checkpoint storage")
 	}
 	_ = w.Line(20)
@@ -360,7 +354,7 @@ func TestCheckpointLazyInitAndStrideFloor(t *testing.T) {
 	checkCheckpointsCleared(t, &w.checkpoints)
 
 	h := NewHunkIndex(lang, lines, []LineRange{{Start: 0, End: len(lines)}}, 4)
-	if h.checkpoints.entries != nil || len(h.checkpoints.ordered) != 0 || cap(h.checkpoints.ordered) != 0 {
+	if len(h.checkpoints.ordered) != 0 || cap(h.checkpoints.ordered) != 0 {
 		t.Fatal("NewHunkIndex eagerly allocated checkpoint storage")
 	}
 	h.Close()

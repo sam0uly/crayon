@@ -321,53 +321,14 @@ func pairGapOptimal(oldTok, newTok [][]lexicalToken, olo, ohi, nlo, nhi int, out
 }
 
 func pairGapGreedy(oldTok, newTok [][]lexicalToken, olo, ohi, nlo, nhi int, out *[]Pair) {
-	n, m := ohi-olo, nhi-nlo
-	if n <= 1 || m <= 0 || n <= pairWindow*pairWindow/m {
-		i, j := olo, nlo
-		for i < ohi && j < nhi {
-			bestA, bestB := -1, -1
-			bestScore := 0.0
-			limitA := min(ohi, i+pairWindow)
-			limitB := min(nhi, j+pairWindow)
-			for a := i; a < limitA; a++ {
-				for b := j; b < limitB; b++ {
-					s := lineSimilarity(oldTok[a], newTok[b])
-					if s < pairThreshold {
-						continue
-					}
-					if bestA < 0 || s > bestScore {
-						bestA, bestB, bestScore = a, b, s
-					}
-				}
-			}
-			if bestA < 0 {
-				*out = append(*out, Pair{Old: i, New: -1})
-				i++
-				continue
-			}
-			for k := i; k < bestA; k++ {
-				*out = append(*out, Pair{Old: k, New: -1})
-			}
-			for k := j; k < bestB; k++ {
-				*out = append(*out, Pair{Old: -1, New: k})
-			}
-			*out = append(*out, Pair{Old: bestA, New: bestB})
-			i, j = bestA+1, bestB+1
-		}
-		for ; i < ohi; i++ {
-			*out = append(*out, Pair{Old: i, New: -1})
-		}
-		for ; j < nhi; j++ {
-			*out = append(*out, Pair{Old: -1, New: j})
-		}
-		return
-	}
-	pairGapGreedyUsing(olo, ohi, nlo, nhi, out, true, func(a, b int) float64 {
-		return lineSimilarity(oldTok[a], newTok[b])
-	})
+	pairGapGreedyCore(oldTok, newTok, olo, ohi, nlo, nhi, out, true, nil)
 }
 
 func pairGapGreedyUsing(olo, ohi, nlo, nhi int, out *[]Pair, memoize bool, score func(old, new int) float64) {
+	pairGapGreedyCore(nil, nil, olo, ohi, nlo, nhi, out, memoize, score)
+}
+
+func pairGapGreedyCore(oldTok, newTok [][]lexicalToken, olo, ohi, nlo, nhi int, out *[]Pair, memoize bool, score func(old, new int) float64) {
 	type similarityKey struct {
 		old int
 		new int
@@ -391,13 +352,21 @@ func pairGapGreedyUsing(olo, ohi, nlo, nhi int, out *[]Pair, memoize bool, score
 			for b := j; b < limitB; b++ {
 				var s float64
 				if similarity == nil {
-					s = score(a, b)
+					if score != nil {
+						s = score(a, b)
+					} else {
+						s = lineSimilarity(oldTok[a], newTok[b])
+					}
 				} else {
 					key := similarityKey{old: a, new: b}
 					var ok bool
 					s, ok = similarity[key]
 					if !ok {
-						s = score(a, b)
+						if score != nil {
+							s = score(a, b)
+						} else {
+							s = lineSimilarity(oldTok[a], newTok[b])
+						}
 						similarity[key] = s
 					}
 				}
